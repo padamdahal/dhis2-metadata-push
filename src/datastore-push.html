@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Datastore Push</title>
+<style>
+  :root{
+    --ink:#12202e;
+    --ink-soft:#4c6272;
+    --line:#dbe3e8;
+    --paper:#f5f7f8;
+    --panel:#ffffff;
+    --accent:#1c5d7a;
+    --accent-soft:#e4eef2;
+    --ok:#1c7c4d;
+    --ok-bg:#e6f4ec;
+    --warn:#9a6b0a;
+    --warn-bg:#fbf1de;
+    --err:#a3341f;
+    --err-bg:#fceae6;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    font-family:var(--sans);
+    background:var(--paper);
+    color:var(--ink);
+    line-height:1.5;
+  }
+  .app{
+    max-width:920px;
+    margin:0 auto;
+    padding:28px 20px 60px;
+  }
+  header.top{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:16px;
+    margin-bottom:24px;
+    flex-wrap:wrap;
+  }
+  header.top h1{font-size:20px;font-weight:700;margin:0;letter-spacing:-0.01em;}
+  header.top .subtitle{color:var(--ink-soft);font-size:13px;margin-top:2px;}
+  .conn-badge{
+    display:inline-flex;align-items:center;gap:6px;
+    font-size:12px;font-weight:600;padding:5px 10px;border-radius:20px;
+    background:var(--accent-soft);color:var(--accent);white-space:nowrap;
+  }
+  .conn-badge .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);}
+
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:20px 22px;
+    margin-bottom:18px;
+  }
+  .card h2{
+    font-size:13px;text-transform:uppercase;letter-spacing:.06em;
+    color:var(--ink-soft);margin:0 0 14px 0;font-weight:700;
+  }
+  .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;}
+  .card-head h2{margin:0;}
+
+  .kv-grid{display:grid;grid-template-columns:170px 1fr;row-gap:10px;column-gap:14px;font-size:13.5px;}
+  .kv-grid dt{color:var(--ink-soft);}
+  .kv-grid dd{margin:0;font-family:var(--mono);word-break:break-all;}
+
+  .empty-note{
+    font-size:13px;color:var(--warn);background:var(--warn-bg);
+    border-radius:6px;padding:10px 12px;margin-bottom:14px;
+  }
+
+  button{
+    font-family:var(--sans);font-size:13.5px;font-weight:600;
+    border-radius:7px;border:1px solid var(--line);background:var(--panel);
+    color:var(--ink);padding:8px 14px;cursor:pointer;white-space:nowrap;
+  }
+  button:hover{border-color:var(--accent);color:var(--accent);}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+  button.primary:hover{opacity:.92;color:#fff;}
+  button:disabled{opacity:.45;cursor:not-allowed;}
+  button.ghost{background:transparent;border-color:transparent;color:var(--ink-soft);}
+  button.ghost:hover{color:var(--accent);}
+
+  textarea{
+    width:100%;min-height:220px;font-family:var(--mono);font-size:12.5px;
+    border:1px solid var(--line);border-radius:8px;padding:12px;
+    background:#fbfcfd;color:var(--ink);resize:vertical;
+  }
+  .form-actions{display:flex;gap:8px;margin-top:10px;}
+  .form-error{color:var(--err);font-size:12.5px;margin-top:8px;}
+
+  select#instanceSelect{
+    width:100%;
+    font-family:var(--sans);
+    font-size:14px;
+    font-weight:600;
+    padding:10px 12px;
+    border:1px solid var(--line);
+    border-radius:8px;
+    background:var(--panel);
+    color:var(--ink);
+    margin-bottom:14px;
+  }
+
+  .url-row{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);}
+  .url-row:first-of-type{border-top:none;padding-top:0;}
+  .url-row .label{
+    flex:0 0 90px;font-size:11.5px;font-weight:700;color:var(--ink-soft);
+    text-transform:uppercase;letter-spacing:.03em;padding-top:5px;
+  }
+  .url-row code{
+    flex:1;font-family:var(--mono);font-size:12.5px;background:#fbfcfd;
+    border:1px solid var(--line);border-radius:6px;padding:7px 10px;
+    word-break:break-all;display:block;
+  }
+
+  .action-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px;}
+
+  .step-dots{display:flex;gap:5px;align-items:center;}
+  .step-dots .sd{width:10px;height:10px;border-radius:50%;background:var(--line);transition:background .2s ease;}
+  .step-dots .sd[data-status="running"]{background:var(--accent);animation:pulse 1.1s infinite;}
+  .step-dots .sd[data-status="done"]{background:var(--ok);}
+  .step-dots .sd[data-status="error"]{background:var(--err);}
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(28,93,122,.35);}
+    70%{box-shadow:0 0 0 6px rgba(28,93,122,0);}
+    100%{box-shadow:0 0 0 0 rgba(28,93,122,0);}
+  }
+  .step-labels{display:flex;gap:16px;font-size:11px;color:var(--ink-soft);margin-top:6px;}
+
+  .job-status-pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--paper);color:var(--ink-soft);}
+  .job-status-pill.running{background:var(--accent-soft);color:var(--accent);}
+  .job-status-pill.done{background:var(--ok-bg);color:var(--ok);}
+  .job-status-pill.error{background:var(--err-bg);color:var(--err);}
+
+  .log{
+    background:#0f1a22;color:#c9d6dd;border-radius:8px;padding:12px 14px;
+    font-family:var(--mono);font-size:12px;max-height:280px;overflow-y:auto;margin-top:16px;
+  }
+  .log .entry{padding:2px 0;white-space:pre-wrap;word-break:break-word;}
+  .log .t{color:#6b8494;margin-right:8px;}
+  .log .entry.success{color:#7bd6a4;}
+  .log .entry.error{color:#f2968a;}
+  .log .entry.warn{color:#e8c27a;}
+  .log:empty::before{content:"Select a target instance above and click Push.";color:#57707c;}
+
+  .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;}
+  .stat{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;text-align:center;}
+  .stat .n{font-size:19px;font-weight:700;}
+  .stat .l{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;}
+  details.err-details{margin-top:10px;}
+  details.err-details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--err);}
+  .err-item{font-size:12.5px;font-family:var(--mono);background:var(--err-bg);border-radius:6px;padding:8px 10px;margin-top:6px;word-break:break-word;}
+
+  .history-row{display:flex;align-items:center;gap:12px;font-size:13px;padding:9px 0;border-top:1px solid var(--line);}
+  .history-row:first-of-type{border-top:none;}
+  .history-row .when{color:var(--ink-soft);flex:0 0 150px;font-family:var(--mono);font-size:12px;}
+  .history-row .what{flex:1;}
+  .status-pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;}
+  .status-pill.ok{background:var(--ok-bg);color:var(--ok);}
+  .status-pill.err{background:var(--err-bg);color:var(--err);}
+  .status-pill.warn{background:var(--warn-bg);color:var(--warn);}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div>
+      <h1>Datastore Push</h1>
+      <div class="subtitle">Scans every namespace/key in this instance's own datastore and pushes it all to a chosen target instance.</div>
+    </div>
+    <span class="conn-badge"><span class="dot"></span><span id="apiBaseLabel">local API</span></span>
+  </header>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Configuration</h2>
+      <div>
+        <button class="ghost" id="reloadConfigBtn">Reload</button>
+        <button id="editConfigBtn">Edit</button>
+      </div>
+    </div>
+    <div id="configView"></div>
+    <div id="configEditForm" class="hidden">
+      <textarea id="configTextarea" spellcheck="false"></textarea>
+      <div class="form-error hidden" id="configFormError"></div>
+      <div class="form-actions">
+        <button class="primary" id="saveConfigBtn">Save configuration</button>
+        <button class="ghost" id="cancelConfigBtn">Cancel</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Push</h2>
+      <span class="job-status-pill" id="statusPill">pending</span>
+    </div>
+
+    <select id="instanceSelect"></select>
+
+    <div id="urls">
+      <div class="url-row"><span class="label">Local read</span><code id="localBaseDisplay">—</code></div>
+      <div class="url-row"><span class="label">Push (route)</span><code id="pushBaseDisplay">—</code></div>
+    </div>
+
+    <div class="action-row">
+      <button class="primary" id="pushBtn">Push all</button>
+      <span class="step-dots" id="stepDots">
+        <span class="sd" data-step="scan"></span>
+        <span class="sd" data-step="push"></span>
+      </span>
+    </div>
+    <div class="step-labels">
+      <span>Scan local</span><span>Push to target</span>
+    </div>
+
+    <div class="log" id="log"></div>
+    <div id="summaryBody"></div>
+  </section>
+
+  <section class="card">
+    <h2>Recent runs</h2>
+    <div id="historyBody">
+      <div class="empty-note" style="background:var(--paper);color:var(--ink-soft);">No pushes run yet this session.</div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------------------------------------------------------------
+   * Setup
+   * -------------------------------------------------------------------*/
+
+  const LOCAL_API_BASE = "../../../api";
+  const DS_NAMESPACE = "datastorePush";
+  const DS_KEY = "config";
+
+  // Datastore document at datastorePush/config. This app runs on the
+  // master instance, reads every namespace/key from its OWN datastore
+  // (no config needed for that -- it always pushes everything), and
+  // writes each one to whichever target instance is selected, via that
+  // instance's DHIS2 Route. No per-namespace filtering by design --
+  // keep this one deliberately simple.
+  const DEFAULT_CONFIG = {
+    instances: [
+      {
+        id: "province-example",
+        label: "Example Province",
+        routeId: "",
+        runUrlBase: "../api/routes/{routeId}/run"
+      }
+    ]
+  };
+
+  const state = {
+    config: null,
+    configExistsInDatastore: false,
+    running: false,
+    selectedInstanceId: null,
+    status: "pending",
+    steps: {},
+    log: [],
+    summary: null,
+    history: []
+  };
+
+  /* ---------------------------------------------------------------------
+   * DOM refs
+   * -------------------------------------------------------------------*/
+
+  const el = {
+    apiBaseLabel: document.getElementById("apiBaseLabel"),
+    configView: document.getElementById("configView"),
+    configEditForm: document.getElementById("configEditForm"),
+    configTextarea: document.getElementById("configTextarea"),
+    configFormError: document.getElementById("configFormError"),
+    editConfigBtn: document.getElementById("editConfigBtn"),
+    reloadConfigBtn: document.getElementById("reloadConfigBtn"),
+    saveConfigBtn: document.getElementById("saveConfigBtn"),
+    cancelConfigBtn: document.getElementById("cancelConfigBtn"),
+    instanceSelect: document.getElementById("instanceSelect"),
+    localBaseDisplay: document.getElementById("localBaseDisplay"),
+    pushBaseDisplay: document.getElementById("pushBaseDisplay"),
+    pushBtn: document.getElementById("pushBtn"),
+    statusPill: document.getElementById("statusPill"),
+    stepDots: document.getElementById("stepDots"),
+    log: document.getElementById("log"),
+    summaryBody: document.getElementById("summaryBody"),
+    historyBody: document.getElementById("historyBody")
+  };
+
+  el.apiBaseLabel.textContent = "local API: " + LOCAL_API_BASE;
+  el.localBaseDisplay.textContent = `${LOCAL_API_BASE}/dataStore`;
+
+  /* ---------------------------------------------------------------------
+   * Datastore helpers (config storage on THIS instance)
+   * -------------------------------------------------------------------*/
+
+  async function dsGet(namespace, key) {
+    const res = await fetch(`${LOCAL_API_BASE}/dataStore/${namespace}/${key}`, {
+      credentials: "include",
+      headers: { Accept: "application/json" }
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Datastore read failed (HTTP ${res.status})`);
+    return res.json();
+  }
+
+  async function dsSet(namespace, key, value, exists) {
+    const method = exists ? "PUT" : "POST";
+    const res = await fetch(`${LOCAL_API_BASE}/dataStore/${namespace}/${key}`, {
+      method,
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(value)
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`Datastore ${method} failed (HTTP ${res.status}) ${body}`);
+    }
+    return true;
+  }
+
+  /* ---------------------------------------------------------------------
+   * Config load / render / edit
+   * -------------------------------------------------------------------*/
+
+  async function loadConfig() {
+    try {
+      const stored = await dsGet(DS_NAMESPACE, DS_KEY);
+      if (stored) {
+        state.config = mergeDefaults(stored);
+        state.configExistsInDatastore = true;
+      } else {
+        state.config = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+        state.configExistsInDatastore = false;
+      }
+    } catch (e) {
+      state.config = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+      state.configExistsInDatastore = false;
+    }
+    state.selectedInstanceId = state.config.instances && state.config.instances.length ? state.config.instances[0].id : null;
+    renderConfigView();
+    renderInstanceSelect();
+    renderRun();
+  }
+
+  function mergeDefaults(stored) {
+    const merged = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+    for (const topKey of Object.keys(merged)) {
+      if (Array.isArray(merged[topKey])) {
+        if (Array.isArray(stored[topKey])) merged[topKey] = stored[topKey];
+      } else if (stored[topKey] && typeof stored[topKey] === "object") {
+        merged[topKey] = { ...merged[topKey], ...stored[topKey] };
+      } else if (stored[topKey] !== undefined) {
+        merged[topKey] = stored[topKey];
+      }
+    }
+    return merged;
+  }
+
+  function renderConfigView() {
+    const cfg = state.config;
+    let noticeHtml = "";
+    if (!state.configExistsInDatastore) {
+      noticeHtml = `<div class="empty-note">
+        No configuration found at <code>${DS_NAMESPACE}/${DS_KEY}</code> — showing ${cfg.instances.length}
+        example instance(s). Click Edit to set your real instances and route IDs, then save to the datastore.
+      </div>`;
+    }
+    el.configView.innerHTML = `
+      ${noticeHtml}
+      <dl class="kv-grid">
+        <dt>Target instances</dt>
+        <dd>${cfg.instances.map(i => escapeHtml(i.label) + (i.routeId ? "" : " (no route set)")).join(", ") || "(none configured)"}</dd>
+        <dt>Scope</dt>
+        <dd>All namespaces, all keys — no filtering</dd>
+      </dl>
+    `;
+  }
+
+  el.editConfigBtn.addEventListener("click", () => {
+    el.configTextarea.value = JSON.stringify(state.config, null, 2);
+    el.configFormError.classList.add("hidden");
+    el.configView.classList.add("hidden");
+    el.editConfigBtn.classList.add("hidden");
+    el.configEditForm.classList.remove("hidden");
+  });
+
+  el.cancelConfigBtn.addEventListener("click", () => {
+    el.configEditForm.classList.add("hidden");
+    el.configView.classList.remove("hidden");
+    el.editConfigBtn.classList.remove("hidden");
+  });
+
+  el.reloadConfigBtn.addEventListener("click", loadConfig);
+
+  el.saveConfigBtn.addEventListener("click", async () => {
+    let parsed;
+    try {
+      parsed = JSON.parse(el.configTextarea.value);
+    } catch (e) {
+      el.configFormError.textContent = "Not valid JSON: " + e.message;
+      el.configFormError.classList.remove("hidden");
+      return;
+    }
+    if (!Array.isArray(parsed.instances) || !parsed.instances.length) {
+      el.configFormError.textContent = "Config must include a non-empty \"instances\" array.";
+      el.configFormError.classList.remove("hidden");
+      return;
+    }
+    el.saveConfigBtn.disabled = true;
+    el.saveConfigBtn.textContent = "Saving…";
+    try {
+      await dsSet(DS_NAMESPACE, DS_KEY, parsed, state.configExistsInDatastore);
+      state.config = mergeDefaults(parsed);
+      state.configExistsInDatastore = true;
+      if (!state.config.instances.find(i => i.id === state.selectedInstanceId)) {
+        state.selectedInstanceId = state.config.instances.length ? state.config.instances[0].id : null;
+      }
+      el.configEditForm.classList.add("hidden");
+      el.configView.classList.remove("hidden");
+      el.editConfigBtn.classList.remove("hidden");
+      renderConfigView();
+      renderInstanceSelect();
+      renderRun();
+    } catch (e) {
+      el.configFormError.textContent = e.message;
+      el.configFormError.classList.remove("hidden");
+    } finally {
+      el.saveConfigBtn.disabled = false;
+      el.saveConfigBtn.textContent = "Save configuration";
+    }
+  });
+
+  /* ---------------------------------------------------------------------
+   * Instance select dropdown (push target)
+   * -------------------------------------------------------------------*/
+
+  function renderInstanceSelect() {
+    const cfg = state.config;
+    el.instanceSelect.innerHTML = (cfg.instances || []).map(i =>
+      `<option value="${escapeHtml(i.id)}">${escapeHtml(i.label)}${i.routeId ? "" : "  (no route set)"}</option>`
+    ).join("");
+    if (state.selectedInstanceId) el.instanceSelect.value = state.selectedInstanceId;
+  }
+
+  el.instanceSelect.addEventListener("change", () => {
+    state.selectedInstanceId = el.instanceSelect.value;
+    renderRun();
+  });
+
+  function getSelectedInstance() {
+    return (state.config.instances || []).find(i => i.id === state.selectedInstanceId) || null;
+  }
+
+  function runBase(instance) {
+    if (!instance) return null;
+    return (instance.runUrlBase || "").replace("{routeId}", instance.routeId || "");
+  }
+
+  /* ---------------------------------------------------------------------
+   * Rendering the run panel
+   * -------------------------------------------------------------------*/
+
+  function renderRun() {
+    const instance = getSelectedInstance();
+    const base = runBase(instance);
+    el.pushBaseDisplay.textContent = base ? `${base}/dataStore/{namespace}/{key}` : "(select a target instance)";
+
+    el.statusPill.className = "job-status-pill " + state.status;
+    el.statusPill.textContent = state.status;
+
+    ["scan", "push"].forEach(step => {
+      const dot = el.stepDots.querySelector(`[data-step="${step}"]`);
+      dot.setAttribute("data-status", state.steps[step] || "pending");
+    });
+
+    el.log.innerHTML = state.log.map(entry =>
+      `<div class="entry ${entry.level}"><span class="t">${entry.time}</span>${escapeHtml(entry.message)}</div>`
+    ).join("");
+    el.log.scrollTop = el.log.scrollHeight;
+
+    el.summaryBody.innerHTML = state.summary ? renderSummaryHtml(state.summary) : "";
+  }
+
+  function addLog(message, level) {
+    state.log.push({ time: new Date().toLocaleTimeString(), message, level: level || "info" });
+    renderRun();
+  }
+
+  function setStatus(status) {
+    state.status = status;
+    renderRun();
+  }
+
+  function setStep(step, status) {
+    state.steps[step] = status;
+    renderRun();
+  }
+
+  function renderSummaryHtml(summary) {
+    let html = `<div class="stat-grid">
+      <div class="stat"><div class="n">${summary.namespaces}</div><div class="l">Namespaces</div></div>
+      <div class="stat"><div class="n">${summary.created}</div><div class="l">Created</div></div>
+      <div class="stat"><div class="n">${summary.updated}</div><div class="l">Updated</div></div>
+      <div class="stat"><div class="n">${summary.failed}</div><div class="l">Failed</div></div>
+    </div>`;
+    const pillClass = summary.failed ? "warn" : "ok";
+    html = `<span class="status-pill ${pillClass}">${summary.failed ? "Completed with errors" : "OK"}</span>` + html;
+    if (summary.errors && summary.errors.length) {
+      html += `<details class="err-details">
+        <summary>${summary.errors.length} error(s)</summary>
+        ${summary.errors.slice(0, 30).map(m => `<div class="err-item">${escapeHtml(m)}</div>`).join("")}
+        ${summary.errors.length > 30 ? `<div class="err-item">…and ${summary.errors.length - 30} more</div>` : ""}
+      </details>`;
+    }
+    return html;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  /* ---------------------------------------------------------------------
+   * Scan local datastore
+   * -------------------------------------------------------------------*/
+
+  async function fetchLocalJson(path) {
+    const res = await fetch(`${LOCAL_API_BASE}/${path.replace(/^\//, "")}`, {
+      credentials: "include",
+      headers: { Accept: "application/json" }
+    });
+    if (!res.ok) throw new Error(`Local read failed for ${path} (HTTP ${res.status})`);
+    return res.json();
+  }
+
+  async function scanLocalDatastore() {
+    const namespaces = await fetchLocalJson("dataStore");
+    const entries = [];
+    for (const namespace of namespaces) {
+      const keys = await fetchLocalJson(`dataStore/${encodeURIComponent(namespace)}`);
+      for (const key of keys) {
+        const value = await fetchLocalJson(`dataStore/${encodeURIComponent(namespace)}/${encodeURIComponent(key)}`);
+        entries.push({ namespace, key, value });
+      }
+    }
+    return { namespaces, entries };
+  }
+
+  /* ---------------------------------------------------------------------
+   * Push to target instance via route
+   * -------------------------------------------------------------------*/
+
+  async function pushEntry(instance, namespace, key, value) {
+    const base = runBase(instance);
+    const url = `${base}/dataStore/${encodeURIComponent(namespace)}/${encodeURIComponent(key)}`;
+
+    let exists = true;
+    try {
+      const getRes = await fetch(url, { credentials: "include", headers: { Accept: "application/json" } });
+      exists = getRes.ok;
+    } catch (e) {
+      exists = false;
+    }
+
+    const method = exists ? "PUT" : "POST";
+    const res = await fetch(url, {
+      method,
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(value)
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`${namespace}/${key}: ${method} failed (HTTP ${res.status}) ${body}`);
+    }
+    return method;
+  }
+
+  async function runPush(instance) {
+    state.status = "running";
+    state.steps = {};
+    state.log = [];
+    state.summary = null;
+    renderRun();
+
+    if (!instance || !instance.routeId) {
+      addLog("No target instance selected, or its route ID is not set. Edit the configuration first.", "error");
+      setStatus("error");
+      return { ok: false, message: "No target instance / route configured." };
+    }
+
+    try {
+      setStep("scan", "running");
+      addLog(`Scanning local datastore: ${LOCAL_API_BASE}/dataStore`);
+      const { namespaces, entries } = await scanLocalDatastore();
+      addLog(`Found ${namespaces.length} namespace(s), ${entries.length} key(s) total.`, "success");
+      setStep("scan", "done");
+
+      setStep("push", "running");
+      let created = 0, updated = 0, failed = 0;
+      const errors = [];
+      for (const { namespace, key, value } of entries) {
+        try {
+          const method = await pushEntry(instance, namespace, key, value);
+          if (method === "POST") created++; else updated++;
+          addLog(`${method === "POST" ? "CREATED" : "UPDATED"} ${namespace}/${key} → ${instance.label}`, "success");
+        } catch (e) {
+          failed++;
+          errors.push(e.message);
+          addLog(e.message, "error");
+        }
+      }
+      setStep("push", failed ? "error" : "done");
+
+      state.summary = { namespaces: namespaces.length, created, updated, failed, errors };
+      setStatus(failed ? "error" : "done");
+      addLog(failed ? `Push finished with ${failed} error(s).` : `Push to ${instance.label} complete.`, failed ? "warn" : "success");
+
+      return { ok: !failed, created, updated, failed };
+
+    } catch (e) {
+      addLog(e.message, "error");
+      setStatus("error");
+      Object.keys(state.steps).forEach(step => {
+        if (state.steps[step] === "running") state.steps[step] = "error";
+      });
+      renderRun();
+      return { ok: false, message: e.message };
+    }
+  }
+
+  el.pushBtn.addEventListener("click", async () => {
+    if (state.running) return;
+    const instance = getSelectedInstance();
+    state.running = true;
+    el.pushBtn.disabled = true;
+    const startedAt = Date.now();
+    const result = await runPush(instance);
+    recordHistory(instance ? instance.label : "(no instance)", result, Date.now() - startedAt);
+    state.running = false;
+    el.pushBtn.disabled = false;
+  });
+
+  function recordHistory(instanceLabel, result, durationMs) {
+    state.history.unshift({ time: new Date(), instanceLabel, result, durationMs });
+    state.history = state.history.slice(0, 20);
+    renderHistory();
+  }
+
+  function renderHistory() {
+    if (!state.history.length) return;
+    el.historyBody.innerHTML = state.history.map(h => {
+      const pillClass = !h.result.ok ? "err" : "ok";
+      const label = !h.result.ok ? `Failed — ${h.result.message || (h.result.failed + " error(s)")}` : "Pushed";
+      const statsLabel = h.result.created !== undefined
+        ? ` (${h.result.created||0} created, ${h.result.updated||0} updated${h.result.failed ? `, ${h.result.failed} failed` : ""})`
+        : "";
+      return `<div class="history-row">
+        <span class="when">${h.time.toLocaleString()}</span>
+        <span class="status-pill ${pillClass}">${escapeHtml(label)}</span>
+        <span class="what">→ <strong>${escapeHtml(h.instanceLabel)}</strong>${statsLabel} · ${(h.durationMs/1000).toFixed(1)}s</span>
+      </div>`;
+    }).join("");
+  }
+
+  /* ---------------------------------------------------------------------
+   * Init
+   * -------------------------------------------------------------------*/
+
+  loadConfig();
+
+})();
+</script>
+</body>
+</html>
