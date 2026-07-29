@@ -172,14 +172,22 @@
 </head>
 <body>
 <div class="app">
-  <header class="top">
-    <div>
-      <h1>Datastore Push</h1>
+  <section class="card">
+    <div class="card-head">
+      <h2 style="width:100%;">Datastore Push <a style="float:right;text-decoration:none" href="index.html">Back</a></h2>
       <div class="subtitle">Scans every namespace/key in this instance's own datastore and pushes it all to every configured instance, one at a time.</div>
     </div>
-    <span class="conn-badge"><span class="dot"></span><span id="apiBaseLabel">local API</span></span>
-  </header>
-
+    <div id="configView" class="hidden"></div>
+    <div id="configEditForm" class="hidden">
+      <textarea id="configTextarea" spellcheck="false"></textarea>
+      <div class="form-error hidden" id="configFormError"></div>
+      <div class="form-actions">
+        <button class="primary" id="saveConfigBtn">Save configuration</button>
+        <button class="ghost" id="cancelConfigBtn">Cancel</button>
+      </div>
+    </div>
+  </section>
+  
   <section class="card">
     <div class="card-head">
       <h2>Configuration</h2>

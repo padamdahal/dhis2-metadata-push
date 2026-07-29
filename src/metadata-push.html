@@ -176,20 +176,21 @@
   <header class="top">
     <div>
       <h1>Metadata Push</h1>
-      <div class="subtitle">Pick a target instance and a job, then push this instance's metadata out to it.</div>
+      <div class="subtitle">Pushes the selected metadata to all configured instances.</div>
     </div>
-    <span class="conn-badge"><span class="dot"></span><span id="apiBaseLabel">local API</span></span>
+    <span class="conn-badge"><span id="backLink"><a style="text-decoration:none" href="index.html">Back</a></span></span>
   </header>
 
   <section class="card">
     <div class="card-head">
       <h2>Configuration</h2>
       <div>
+        <button class="ghost" id="toggleConfigViewBtn">Show</button>
         <button class="ghost" id="reloadConfigBtn">Reload</button>
         <button id="editConfigBtn">Edit</button>
       </div>
     </div>
-    <div id="configView"></div>
+    <div id="configView" class="hidden"></div>
     <div id="configEditForm" class="hidden">
       <textarea id="configTextarea" spellcheck="false"></textarea>
       <div class="form-error hidden" id="configFormError"></div>
@@ -205,11 +206,13 @@
       <h2>Push</h2>
       <span class="job-status-pill" id="jobStatusPill">pending</span>
     </div>
-
+	<div style="font-size:11px;margin-bottom:10px;font-weight:700;">Target DHIS2 Instance</div>
     <select id="instanceSelect" style="margin-bottom:10px;"></select>
+	<div style="font-size:11px;margin-bottom:10px;font-weight:700;">Sync Job</div>
     <select id="jobSelect"></select>
 
-    <div id="jobUrls">
+    <button class="ghost" id="toggleUrlsBtn" style="margin-top:10px;">Show URLs</button>
+    <div id="jobUrls" class="hidden">
       <div class="url-row"><span class="label">Export (local)</span><code id="exportUrlDisplay">—</code></div>
       <div class="url-row"><span class="label">Push (route)</span><code id="importUrlDisplay">—</code></div>
     </div>
@@ -271,7 +274,7 @@
     },
     instances: [
       {
-        id: "province-example",
+        id: "Example",
         label: "Example Province",
         routeId: "",
         runUrlBase: "../api/routes/{routeId}/run"
@@ -299,6 +302,38 @@
         exportParams: { fields: ":all", paging: "false" },
         excludeTypes: ["users", "userGroups", "userRoles"],
         importParamOverrides: {}
+      },
+      {
+        id: "user-roles",
+        label: "User roles",
+        exportPath: "userRoles.json",
+        exportParams: { fields: ":all", paging: "false" },
+        excludeTypes: ["users"],
+        importParamOverrides: {}
+      },
+      {
+        id: "user-groups",
+        label: "User groups",
+        exportPath: "userGroups.json",
+        exportParams: { fields: ":all", paging: "false" },
+        excludeTypes: ["users", "userRoles"],
+        importParamOverrides: {}
+      },
+      {
+        id: "indicators",
+        label: "Indicators",
+        exportPath: "indicators.json",
+        exportParams: { fields: ":all", paging: "false" },
+        excludeTypes: ["users", "userGroups", "userRoles"],
+        importParamOverrides: {}
+      },
+      {
+        id: "program-example",
+        label: "Example Programme",
+        exportPath: "programs/xxx/metadata.json",
+        exportParams: {},
+        excludeTypes: ["users", "userGroups", "userRoles"],
+        importParamOverrides: {}
       }
     ]
   };
@@ -306,10 +341,12 @@
   const state = {
     config: null,
     configExistsInDatastore: false,
+    configVisible: false,
+    urlsVisible: false,
     running: false,
     selectedJobId: null,
     selectedInstanceId: null,
-    runStateByJob: {}, // jobId -> { status, steps, log, summary }
+    runStateByJob: {},
     history: []
   };
 
@@ -318,8 +355,9 @@
    * -------------------------------------------------------------------*/
 
   const el = {
-    apiBaseLabel: document.getElementById("apiBaseLabel"),
+    //apiBaseLabel: document.getElementById("apiBaseLabel"),
     configView: document.getElementById("configView"),
+    toggleConfigViewBtn: document.getElementById("toggleConfigViewBtn"),
     configEditForm: document.getElementById("configEditForm"),
     configTextarea: document.getElementById("configTextarea"),
     configFormError: document.getElementById("configFormError"),
@@ -329,6 +367,8 @@
     cancelConfigBtn: document.getElementById("cancelConfigBtn"),
     instanceSelect: document.getElementById("instanceSelect"),
     jobSelect: document.getElementById("jobSelect"),
+    jobUrls: document.getElementById("jobUrls"),
+    toggleUrlsBtn: document.getElementById("toggleUrlsBtn"),
     exportUrlDisplay: document.getElementById("exportUrlDisplay"),
     importUrlDisplay: document.getElementById("importUrlDisplay"),
     syncBtn: document.getElementById("syncBtn"),
@@ -442,6 +482,26 @@
     `;
   }
 
+  function applyConfigVisibility() {
+    el.configView.classList.toggle("hidden", !state.configVisible);
+    el.toggleConfigViewBtn.textContent = state.configVisible ? "Hide" : "Show";
+  }
+
+  el.toggleConfigViewBtn.addEventListener("click", () => {
+    state.configVisible = !state.configVisible;
+    applyConfigVisibility();
+  });
+
+  function applyUrlsVisibility() {
+    el.jobUrls.classList.toggle("hidden", !state.urlsVisible);
+    el.toggleUrlsBtn.textContent = state.urlsVisible ? "Hide URLs" : "Show URLs";
+  }
+
+  el.toggleUrlsBtn.addEventListener("click", () => {
+    state.urlsVisible = !state.urlsVisible;
+    applyUrlsVisibility();
+  });
+
   el.editConfigBtn.addEventListener("click", () => {
     el.configTextarea.value = JSON.stringify(state.config, null, 2);
     el.configFormError.classList.add("hidden");
@@ -452,7 +512,7 @@
 
   el.cancelConfigBtn.addEventListener("click", () => {
     el.configEditForm.classList.add("hidden");
-    el.configView.classList.remove("hidden");
+    applyConfigVisibility();
     el.editConfigBtn.classList.remove("hidden");
   });
 
@@ -494,7 +554,7 @@
         state.selectedInstanceId = state.config.instances.length ? state.config.instances[0].id : null;
       }
       el.configEditForm.classList.add("hidden");
-      el.configView.classList.remove("hidden");
+      applyConfigVisibility();
       el.editConfigBtn.classList.remove("hidden");
       renderConfigView();
       renderInstanceSelect();
@@ -745,8 +805,30 @@
     });
     return messages;
   }
-  
-    async function runJob(job, instance, cfg, dryRun) {
+
+  function renderSummaryHtml(summary, dryRun) {
+    const stats = summary.stats || { created: 0, updated: 0, deleted: 0, ignored: 0 };
+    const errorMessages = summary.errorMessages || [];
+    const status = summary.status || "OK";
+    const pillClass = status === "OK" || status === "SUCCESS" ? "ok" : (status === "WARNING" ? "warn" : "err");
+    let html = `<div class="stat-grid">
+      <div class="stat"><div class="n">${stats.created}</div><div class="l">Created</div></div>
+      <div class="stat"><div class="n">${stats.updated}</div><div class="l">Updated</div></div>
+      <div class="stat"><div class="n">${stats.deleted}</div><div class="l">Deleted</div></div>
+      <div class="stat"><div class="n">${stats.ignored}</div><div class="l">Ignored</div></div>
+    </div>`;
+    html = `<span class="status-pill ${pillClass}">${escapeHtml(status)}${dryRun ? " · dry run" : ""}</span>` + html;
+    if (errorMessages.length) {
+      html += `<details class="err-details">
+        <summary>${errorMessages.length} error(s) reported</summary>
+        ${errorMessages.slice(0, 30).map(m => `<div class="err-item">${escapeHtml(m)}</div>`).join("")}
+        ${errorMessages.length > 30 ? `<div class="err-item">…and ${errorMessages.length - 30} more</div>` : ""}
+      </details>`;
+    }
+    return html;
+  }
+
+  async function runJob(job, instance, cfg, dryRun) {
     const jobId = job.id;
     state.runStateByJob[jobId] = { status: "running", steps: {}, log: state.runStateByJob[jobId] ? state.runStateByJob[jobId].log : [], summary: null };
     if (jobId === state.selectedJobId) renderSelectedJob();
@@ -863,28 +945,6 @@
    * -------------------------------------------------------------------*/
 
   loadConfig();
-
-  function renderSummaryHtml(summary, dryRun) {
-    const stats = summary.stats || { created: 0, updated: 0, deleted: 0, ignored: 0 };
-    const errorMessages = summary.errorMessages || [];
-    const status = summary.status || "OK";
-    const pillClass = status === "OK" || status === "SUCCESS" ? "ok" : (status === "WARNING" ? "warn" : "err");
-    let html = `<div class="stat-grid">
-      <div class="stat"><div class="n">${stats.created}</div><div class="l">Created</div></div>
-      <div class="stat"><div class="n">${stats.updated}</div><div class="l">Updated</div></div>
-      <div class="stat"><div class="n">${stats.deleted}</div><div class="l">Deleted</div></div>
-      <div class="stat"><div class="n">${stats.ignored}</div><div class="l">Ignored</div></div>
-    </div>`;
-    html = `<span class="status-pill ${pillClass}">${escapeHtml(status)}${dryRun ? " · dry run" : ""}</span>` + html;
-    if (errorMessages.length) {
-      html += `<details class="err-details">
-        <summary>${errorMessages.length} error(s) reported</summary>
-        ${errorMessages.slice(0, 30).map(m => `<div class="err-item">${escapeHtml(m)}</div>`).join("")}
-        ${errorMessages.length > 30 ? `<div class="err-item">…and ${errorMessages.length - 30} more</div>` : ""}
-      </details>`;
-    }
-    return html;
-  }
 
 })();
 </script>
