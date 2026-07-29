@@ -275,7 +275,7 @@
     },
     instances: [
       {
-        id: "province-example",
+        id: "Example",
         label: "Example Province",
         routeId: "",
         runUrlBase: "../api/routes/{routeId}/run"
@@ -329,12 +329,9 @@
         importParamOverrides: {}
       },
       {
-        // Each program gets its own separate job object like this one --
-        // duplicate this block per program, giving each a unique id/label
-        // and baking the real program UID into exportPath.
         id: "program-example",
         label: "Example Programme",
-        exportPath: "programs/REPLACE_WITH_PROGRAM_UID/metadata.json",
+        exportPath: "programs/xxx/metadata.json",
         exportParams: {},
         excludeTypes: ["users", "userGroups", "userRoles"],
         importParamOverrides: {}
@@ -350,7 +347,7 @@
     running: false,
     selectedJobId: null,
     selectedInstanceId: null,
-    runStateByJob: {}, // jobId -> { status, steps, log, summary }
+    runStateByJob: {},
     history: []
   };
 

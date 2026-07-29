@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>App Push (GitHub → Instances)</title>
+<style>
+  :root {
+    --blue: #1976d2;
+    --green: #2e7d32;
+    --red: #c62828;
+    --grey: #9e9e9e;
+    --amber: #f9a825;
+    --bg: #f4f6f8;
+    --card-bg: #ffffff;
+    --border: #dfe3e7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: #23282c;
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px;
+  }
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 28px 32px;
+    width: 100%;
+    max-width: 560px;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 0 0 20px;
+    font-weight: 600;
+  }
+  label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #5b6770;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 6px;
+  }
+  select {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-size: 14px;
+    background: #fff;
+    margin-bottom: 18px;
+  }
+  button {
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: 4px;
+    background: var(--blue);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:disabled {
+    background: var(--grey);
+    cursor: not-allowed;
+  }
+  .fetch-status {
+    margin: 14px 0;
+    font-size: 13px;
+    color: #5b6770;
+    text-align: center;
+  }
+  .instances {
+    margin-top: 18px;
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+  }
+  .instance-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid #f0f2f4;
+  }
+  .instance-row:last-child { border-bottom: none; }
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--grey);
+    flex-shrink: 0;
+  }
+  .status-dot.running { background: var(--amber); }
+  .status-dot.done { background: var(--green); }
+  .status-dot.error { background: var(--red); }
+  .instance-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .instance-label {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .instance-msg {
+    font-size: 12px;
+    color: #5b6770;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .log {
+    margin-top: 16px;
+    background: #1e1e1e;
+    color: #d4d4d4;
+    font-family: "SFMono-Regular", Consolas, Menlo, monospace;
+    font-size: 12px;
+    border-radius: 4px;
+    padding: 12px;
+    height: 140px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .summary {
+    margin-top: 14px;
+    font-size: 13px;
+    text-align: center;
+    color: #5b6770;
+  }
+  .summary.ok { color: var(--green); font-weight: 600; }
+  .summary.partial { color: var(--amber); font-weight: 600; }
+  .summary.fail { color: var(--red); font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="card"><a href="index.html">Back</a></div>
+  <div class="card">
+    <h1>App Push (GitHub → Instances)</h1>
+
+    <label for="jobSelect">App</label>
+    <select id="jobSelect"></select>
+
+    <button id="pushBtn">Push to all instances</button>
+
+    <div class="fetch-status" id="fetchStatus"></div>
+    <div class="instances" id="instances"></div>
+    <div class="log" id="log"></div>
+    <div class="summary" id="summary"></div>
+  </div>
+
+<script>
+(function () {
+  const API_BASE = '../../../api';
+  const APP_NAMESPACE = 'appSyncGitHub';
+  const APP_KEY = 'config';
+  // Reusable across app-push, metadata-push, datastore-push, visualization-push, etc.
+  const INSTANCES_NAMESPACE = 'remoteInstances';
+  const INSTANCES_KEY = 'config';
+
+  const jobSelect = document.getElementById('jobSelect');
+  const pushBtn = document.getElementById('pushBtn');
+  const fetchStatusEl = document.getElementById('fetchStatus');
+  const instancesEl = document.getElementById('instances');
+  const logEl = document.getElementById('log');
+  const summaryEl = document.getElementById('summary');
+
+  let jobs = [];
+  let instances = [];
+  let githubRouteId = null;
+
+  function log(msg) {
+    const time = new Date().toLocaleTimeString();
+    logEl.textContent += `[${time}] ${msg}\n`;
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function setSummary(text, cls) {
+    summaryEl.textContent = text;
+    summaryEl.className = 'summary' + (cls ? ' ' + cls : '');
+  }
+
+  function renderInstanceRows() {
+    instancesEl.innerHTML = '';
+    instances.forEach(inst => {
+      const row = document.createElement('div');
+      row.className = 'instance-row';
+      row.id = `row-${inst.id}`;
+      row.innerHTML = `
+        <div class="status-dot" id="dot-${inst.id}"></div>
+        <div class="instance-info">
+          <div class="instance-label">${inst.label || inst.id}</div>
+          <div class="instance-msg" id="msg-${inst.id}">Pending</div>
+        </div>
+      `;
+      instancesEl.appendChild(row);
+    });
+  }
+
+  function setInstanceStatus(id, status, msg) {
+    const dot = document.getElementById(`dot-${id}`);
+    const msgEl = document.getElementById(`msg-${id}`);
+    if (dot) dot.className = 'status-dot ' + status;
+    if (msgEl) msgEl.textContent = msg;
+  }
+
+  async function loadConfig() {
+    try {
+      const res = await fetch(`${API_BASE}/dataStore/${APP_NAMESPACE}/${APP_KEY}`, {
+        credentials: 'same-origin'
+      });
+      if (!res.ok) throw new Error(`Datastore read failed (${res.status})`);
+      const config = await res.json();
+      githubRouteId = config.githubRouteId || null;
+      jobs = Array.isArray(config.jobs) ? config.jobs : [];
+    } catch (err) {
+      log(`Failed to load app config (${APP_NAMESPACE}/${APP_KEY}): ${err.message}`);
+      jobs = [];
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/dataStore/${INSTANCES_NAMESPACE}/${INSTANCES_KEY}`, {
+        credentials: 'same-origin'
+      });
+      if (!res.ok) throw new Error(`Datastore read failed (${res.status})`);
+      const config = await res.json();
+      instances = Array.isArray(config.instances) ? config.instances : [];
+    } catch (err) {
+      log(`Failed to load shared instances config (${INSTANCES_NAMESPACE}/${INSTANCES_KEY}): ${err.message}`);
+      instances = [];
+    }
+
+    if (!githubRouteId) {
+      log('Warning: no githubRouteId configured in app config.');
+    }
+
+    jobSelect.innerHTML = '';
+    if (jobs.length === 0) {
+      const opt = document.createElement('option');
+      opt.textContent = 'No apps configured';
+      jobSelect.appendChild(opt);
+      pushBtn.disabled = true;
+    } else {
+      jobs.forEach(job => {
+        const opt = document.createElement('option');
+        opt.value = job.id;
+        opt.textContent = job.label || job.id;
+        jobSelect.appendChild(opt);
+      });
+    }
+
+    if (instances.length === 0) {
+      log('Warning: no instances configured.');
+      pushBtn.disabled = true;
+    }
+
+    renderInstanceRows();
+  }
+
+  function filenameFromPath(path, fallback) {
+    try {
+      const clean = path.split('?')[0];
+      const parts = clean.split('/');
+      const last = parts[parts.length - 1];
+      return last.endsWith('.zip') ? last : `${fallback}.zip`;
+    } catch (e) {
+      return `${fallback}.zip`;
+    }
+  }
+
+  async function fetchZip(job) {
+    if (!githubRouteId) throw new Error('No githubRouteId configured for GitHub fetch');
+    const routeUrl = `https://raw.githubusercontent.com/${job.routePath || ''}` ;//`${API_BASE}/routes/${githubRouteId}/run${job.routePath || ''}`;
+    log(`Fetching zip via route: ${routeUrl}`);
+    const res = await fetch(routeUrl, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error(`GitHub route fetch failed (${res.status})`);
+    const blob = await res.blob();
+    log(`Downloaded ${(blob.size / 1024).toFixed(1)} KB`);
+    return blob;
+  }
+
+  async function pushToInstance(inst, blob, filename) {
+    if (!inst.routeId) throw new Error('Instance has no routeId configured');
+    const runUrl = `${API_BASE}/routes/${inst.routeId}/run/apps`;
+    const formData = new FormData();
+    formData.append('file', blob, filename);
+
+    const res = await fetch(runUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData
+    });
+
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const text = await res.text();
+        detail = text ? ` — ${text}` : '';
+      } catch (e) { /* ignore */ }
+      throw new Error(`Install failed (${res.status})${detail}`);
+    }
+  }
+
+  async function runPush() {
+    const job = jobs.find(j => j.id === jobSelect.value);
+    if (!job) return;
+
+    pushBtn.disabled = true;
+    jobSelect.disabled = true;
+    logEl.textContent = '';
+    setSummary('');
+    fetchStatusEl.textContent = '';
+    instances.forEach(inst => setInstanceStatus(inst.id, '', 'Pending'));
+
+    let blob, filename;
+    try {
+      fetchStatusEl.textContent = 'Fetching app zip from GitHub...';
+      blob = await fetchZip(job);
+      filename = filenameFromPath(job.routePath || job.id, job.id);
+      fetchStatusEl.textContent = `Fetched ${filename} (${(blob.size / 1024).toFixed(1)} KB). Pushing to instances...`;
+    } catch (err) {
+      log(`ERROR fetching zip: ${err.message}`);
+      fetchStatusEl.textContent = 'Failed to fetch app zip — aborted.';
+      setSummary('Push aborted — could not fetch zip', 'fail');
+      pushBtn.disabled = false;
+      jobSelect.disabled = false;
+      return;
+    }
+
+    let successCount = 0;
+    let failCount = 0;
+
+    // Push one instance at a time, in order, so provincial logs are easy to follow.
+    for (const inst of instances) {
+      setInstanceStatus(inst.id, 'running', 'Pushing...');
+      log(`[${inst.label || inst.id}] Pushing ${filename}...`);
+      try {
+        await pushToInstance(inst, blob, filename);
+        setInstanceStatus(inst.id, 'done', 'Installed successfully');
+        log(`[${inst.label || inst.id}] Success.`);
+        successCount++;
+      } catch (err) {
+        setInstanceStatus(inst.id, 'error', err.message);
+        log(`[${inst.label || inst.id}] ERROR: ${err.message}`);
+        failCount++;
+      }
+    }
+
+    if (failCount === 0) {
+      setSummary(`All ${successCount} instance(s) updated successfully`, 'ok');
+    } else if (successCount === 0) {
+      setSummary(`All ${failCount} instance(s) failed`, 'fail');
+    } else {
+      setSummary(`${successCount} succeeded, ${failCount} failed — see log`, 'partial');
+    }
+
+    pushBtn.disabled = false;
+    jobSelect.disabled = false;
+  }
+
+  pushBtn.addEventListener('click', runPush);
+  loadConfig();
+})();
+</script>
+</body>
+</html>
