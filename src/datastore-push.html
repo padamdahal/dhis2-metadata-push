@@ -175,7 +175,7 @@
   <section class="card">
     <div class="card-head">
       <h2 style="width:100%;">Datastore Push <a style="float:right;text-decoration:none" href="index.html">Back</a></h2>
-      <div class="subtitle">Scans every namespace/key in this instance's own datastore and pushes it all to every configured instance, one at a time.</div>
+      <div class="subtitle" style="color:#777;font-size:90%;">Scans every namespace/key and pushes it all to every configured instance, one at a time.</div>
     </div>
     <div id="configView" class="hidden"></div>
     <div id="configEditForm" class="hidden">
@@ -188,7 +188,7 @@
     </div>
   </section>
   
-  <section class="card">
+  <!--section class="card">
     <div class="card-head">
       <h2>Configuration</h2>
       <div>
@@ -206,7 +206,7 @@
         <button class="ghost" id="cancelConfigBtn">Cancel</button>
       </div>
     </div>
-  </section>
+  </section-->
 
   <section class="card">
     <div class="card-head">
@@ -214,9 +214,9 @@
       <span class="job-status-pill" id="statusPill">pending</span>
     </div>
 
-    <div id="urls">
+    <!--div id="urls">
       <div class="url-row"><span class="label">Local read</span><code id="localBaseDisplay">—</code></div>
-    </div>
+    </div-->
 
     <div class="action-row">
       <button class="primary" id="pushBtn">Push to all instances</button>
@@ -282,17 +282,17 @@
   /* DOM refs */
 
   const el = {
-    apiBaseLabel: document.getElementById("apiBaseLabel"),
-    configView: document.getElementById("configView"),
-    toggleConfigViewBtn: document.getElementById("toggleConfigViewBtn"),
-    configEditForm: document.getElementById("configEditForm"),
-    configTextarea: document.getElementById("configTextarea"),
-    configFormError: document.getElementById("configFormError"),
-    editConfigBtn: document.getElementById("editConfigBtn"),
-    reloadConfigBtn: document.getElementById("reloadConfigBtn"),
-    saveConfigBtn: document.getElementById("saveConfigBtn"),
-    cancelConfigBtn: document.getElementById("cancelConfigBtn"),
-    localBaseDisplay: document.getElementById("localBaseDisplay"),
+    //apiBaseLabel: document.getElementById("apiBaseLabel"),
+    //configView: document.getElementById("configView"),
+    //toggleConfigViewBtn: document.getElementById("toggleConfigViewBtn"),
+    //configEditForm: document.getElementById("configEditForm"),
+    //configTextarea: document.getElementById("configTextarea"),
+    //configFormError: document.getElementById("configFormError"),
+    //editConfigBtn: document.getElementById("editConfigBtn"),
+    //reloadConfigBtn: document.getElementById("reloadConfigBtn"),
+    //saveConfigBtn: document.getElementById("saveConfigBtn"),
+    //cancelConfigBtn: document.getElementById("cancelConfigBtn"),
+    //localBaseDisplay: document.getElementById("localBaseDisplay"),
     instanceRows: document.getElementById("instanceRows"),
     pushBtn: document.getElementById("pushBtn"),
     statusPill: document.getElementById("statusPill"),
@@ -302,8 +302,8 @@
     historyBody: document.getElementById("historyBody")
   };
 
-  el.apiBaseLabel.textContent = "local API: " + LOCAL_API_BASE;
-  el.localBaseDisplay.textContent = `${LOCAL_API_BASE}/dataStore`;
+  //el.apiBaseLabel.textContent = "local API: " + LOCAL_API_BASE;
+  //el.localBaseDisplay.textContent = `${LOCAL_API_BASE}/dataStore`;
 
   /* Datastore helpers (config storage on THIS instance) */
 
@@ -351,7 +351,7 @@
     (state.config.instances || []).forEach(i => {
       state.instanceRuns[i.id] = { status: "pending", created: 0, updated: 0, failed: 0, errors: [] };
     });
-    renderConfigView();
+    //renderConfigView();
     renderInstanceRows();
     renderRun();
   }
@@ -371,7 +371,7 @@
   }
 
   function renderConfigView() {
-    const cfg = state.config;
+    /*const cfg = state.config;
     let noticeHtml = "";
     if (!state.configExistsInDatastore) {
       noticeHtml = `<div class="empty-note">
@@ -390,20 +390,20 @@
         <dt>Scope</dt>
         <dd>All namespaces, all keys — no filtering</dd>
       </dl>
-    `;
+    `;*/
   }
 
   function applyConfigVisibility() {
-    el.configView.classList.toggle("hidden", !state.configVisible);
-    el.toggleConfigViewBtn.textContent = state.configVisible ? "Hide" : "Show";
+    //el.configView.classList.toggle("hidden", !state.configVisible);
+    //el.toggleConfigViewBtn.textContent = state.configVisible ? "Hide" : "Show";
   }
-
+/*
   el.toggleConfigViewBtn.addEventListener("click", () => {
     state.configVisible = !state.configVisible;
     applyConfigVisibility();
   });
 
-  el.editConfigBtn.addEventListener("click", () => {
+  //el.editConfigBtn.addEventListener("click", () => {
     el.configTextarea.value = JSON.stringify(state.config, null, 2);
     el.configFormError.classList.add("hidden");
     el.configView.classList.add("hidden");
@@ -411,7 +411,7 @@
     el.configEditForm.classList.remove("hidden");
   });
 
-  el.cancelConfigBtn.addEventListener("click", () => {
+  //el.cancelConfigBtn.addEventListener("click", () => {
     el.configEditForm.classList.add("hidden");
     applyConfigVisibility();
     el.editConfigBtn.classList.remove("hidden");
@@ -457,7 +457,7 @@
       el.saveConfigBtn.textContent = "Save configuration";
     }
   });
-
+*/
   /* Per-instance progress rows */
 
   function renderInstanceRows() {
