@@ -95,7 +95,7 @@
   .form-actions{display:flex;gap:8px;margin-top:10px;}
   .form-error{color:var(--err);font-size:12.5px;margin-top:8px;}
 
-  select#jobSelect, select#instanceSelect{
+  select#jobSelect{
     width:100%;
     font-family:var(--sans);
     font-size:14px;
@@ -140,6 +140,18 @@
   .job-status-pill.running{background:var(--accent-soft);color:var(--accent);}
   .job-status-pill.done{background:var(--ok-bg);color:var(--ok);}
   .job-status-pill.error{background:var(--err-bg);color:var(--err);}
+  .job-status-pill.warn{background:var(--warn-bg);color:var(--warn);}
+
+  .instance-rows{margin-top:14px;}
+  .instance-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);}
+  .instance-row:first-child{border-top:none;}
+  .instance-row .status-dot{width:10px;height:10px;border-radius:50%;background:var(--line);flex-shrink:0;}
+  .instance-row .status-dot.running{background:var(--accent);animation:pulse 1.1s infinite;}
+  .instance-row .status-dot.done{background:var(--ok);}
+  .instance-row .status-dot.error{background:var(--err);}
+  .instance-row .info{flex:1;min-width:0;}
+  .instance-row .label{font-size:13px;font-weight:600;color:var(--ink);}
+  .instance-row .msg{font-size:12px;color:var(--ink-soft);}
 
   .log{
     background:#0f1a22;color:#c9d6dd;border-radius:8px;padding:12px 14px;
@@ -150,7 +162,7 @@
   .log .entry.success{color:#7bd6a4;}
   .log .entry.error{color:#f2968a;}
   .log .entry.warn{color:#e8c27a;}
-  .log:empty::before{content:"Select a target instance and a job above, then click Push.";color:#57707c;}
+  .log:empty::before{content:"Select a job above and click Push to all instances.";color:#57707c;}
 
   .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;}
   .stat{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;text-align:center;}
@@ -173,10 +185,11 @@
 </head>
 <body>
 <div class="app">
+
   <header class="top">
     <div>
       <h1>Metadata Push</h1>
-      <div class="subtitle">Pushes the selected metadata to all configured instances.</div>
+      <div class="subtitle">Pick a job, then push this instance's metadata out to every configured instance, one at a time.</div>
     </div>
     <span class="conn-badge"><span id="backLink"><a style="text-decoration:none" href="index.html">Back</a></span></span>
   </header>
@@ -206,19 +219,16 @@
       <h2>Push</h2>
       <span class="job-status-pill" id="jobStatusPill">pending</span>
     </div>
-	<div style="font-size:11px;margin-bottom:10px;font-weight:700;">Target DHIS2 Instance</div>
-    <select id="instanceSelect" style="margin-bottom:10px;"></select>
 	<div style="font-size:11px;margin-bottom:10px;font-weight:700;">Sync Job</div>
     <select id="jobSelect"></select>
 
     <button class="ghost" id="toggleUrlsBtn" style="margin-top:10px;">Show URLs</button>
     <div id="jobUrls" class="hidden">
       <div class="url-row"><span class="label">Export (local)</span><code id="exportUrlDisplay">—</code></div>
-      <div class="url-row"><span class="label">Push (route)</span><code id="importUrlDisplay">—</code></div>
     </div>
 
     <div class="action-row">
-      <button class="primary" id="syncBtn">Push</button>
+      <button class="primary" id="syncBtn">Push to all instances</button>
       <label class="toggle">
         <input type="checkbox" id="dryRunToggle">
         Dry run (validate only, don't commit)
@@ -226,13 +236,14 @@
       <span class="step-dots" id="stepDots">
         <span class="sd" data-step="fetch"></span>
         <span class="sd" data-step="exclude"></span>
-        <span class="sd" data-step="import"></span>
-        <span class="sd" data-step="poll"></span>
+        <span class="sd" data-step="push"></span>
       </span>
     </div>
     <div class="step-labels">
-      <span>Fetch</span><span>Exclude</span><span>Import</span><span>Track</span>
+      <span>Fetch</span><span>Exclude</span><span>Push to all instances</span>
     </div>
+
+    <div class="instance-rows" id="instanceRows"></div>
 
     <div class="log" id="log"></div>
     <div id="summaryBody"></div>
@@ -259,27 +270,34 @@
   const DS_NAMESPACE = "metadataPush";
   const DS_KEY = "config";
 
+  // Instances are shared across all push tools (metadata-push, datastore-push,
+  // app-push, etc.) so the 8 provinces + master are defined in exactly one
+  // place instead of being duplicated per app.
+  const SHARED_INSTANCES_NAMESPACE = "remoteInstances";
+  const SHARED_INSTANCES_KEY = "config";
+  const DEFAULT_INSTANCES = [
+    {
+      id: "Example",
+      label: "Example Province",
+      routeId: "",
+      runUrlBase: "../api/routes/{routeId}/run"
+    }
+  ];
+
   // Datastore document at metadataPush/config. This app runs on the master
   // instance. "jobs" is a flat list -- one object per object type or program,
-  // exported from THIS instance's own API. "instances" lists every target
-  // this instance can push to, each backed by a DHIS2 Route configured on
-  // master and pointing at that instance; runUrlBase + "metadata" (plus
-  // params) is the push URL, and the same route is used to poll the async
-  // import task and fetch its summary, since those live on the target too.
+  // exported from THIS instance's own API. Target instances (each backed by
+  // a DHIS2 Route configured on master and pointing at that instance) come
+  // from the shared instances/config document, not from this doc; runUrlBase
+  // + "metadata" (plus params) is the push URL, and the same route is used
+  // to poll the async import task and fetch its summary, since those live
+  // on the target too.
   const DEFAULT_CONFIG = {
     local: {
       // Export reads straight from this instance's own API -- no route
       // needed, since master is the source of truth being pushed out.
       exportUrlBase: "../api"
     },
-    instances: [
-      {
-        id: "Example",
-        label: "Example Province",
-        routeId: "",
-        runUrlBase: "../api/routes/{routeId}/run"
-      }
-    ],
     polling: {
       intervalMs: 2000,
       timeoutMs: 300000
@@ -341,11 +359,12 @@
   const state = {
     config: null,
     configExistsInDatastore: false,
+    instances: [],
+    instancesExistInDatastore: false,
     configVisible: false,
     urlsVisible: false,
     running: false,
     selectedJobId: null,
-    selectedInstanceId: null,
     runStateByJob: {},
     history: []
   };
@@ -365,12 +384,11 @@
     reloadConfigBtn: document.getElementById("reloadConfigBtn"),
     saveConfigBtn: document.getElementById("saveConfigBtn"),
     cancelConfigBtn: document.getElementById("cancelConfigBtn"),
-    instanceSelect: document.getElementById("instanceSelect"),
+    instanceRows: document.getElementById("instanceRows"),
     jobSelect: document.getElementById("jobSelect"),
     jobUrls: document.getElementById("jobUrls"),
     toggleUrlsBtn: document.getElementById("toggleUrlsBtn"),
     exportUrlDisplay: document.getElementById("exportUrlDisplay"),
-    importUrlDisplay: document.getElementById("importUrlDisplay"),
     syncBtn: document.getElementById("syncBtn"),
     dryRunToggle: document.getElementById("dryRunToggle"),
     jobStatusPill: document.getElementById("jobStatusPill"),
@@ -429,14 +447,27 @@
       state.config = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
       state.configExistsInDatastore = false;
     }
+
+    try {
+      const storedInstances = await dsGet(SHARED_INSTANCES_NAMESPACE, SHARED_INSTANCES_KEY);
+      if (storedInstances && Array.isArray(storedInstances.instances)) {
+        state.instances = storedInstances.instances;
+        state.instancesExistInDatastore = true;
+      } else {
+        state.instances = JSON.parse(JSON.stringify(DEFAULT_INSTANCES));
+        state.instancesExistInDatastore = false;
+      }
+    } catch (e) {
+      state.instances = JSON.parse(JSON.stringify(DEFAULT_INSTANCES));
+      state.instancesExistInDatastore = false;
+    }
+
     state.runStateByJob = {};
     (state.config.jobs || []).forEach(j => {
-      state.runStateByJob[j.id] = { status: "pending", steps: {}, log: [], summary: null };
+      state.runStateByJob[j.id] = { status: "pending", steps: {}, log: [], instanceRuns: {}, summary: null };
     });
     state.selectedJobId = state.config.jobs && state.config.jobs.length ? state.config.jobs[0].id : null;
-    state.selectedInstanceId = state.config.instances && state.config.instances.length ? state.config.instances[0].id : null;
     renderConfigView();
-    renderInstanceSelect();
     renderJobSelect();
     renderSelectedJob();
   }
@@ -459,10 +490,16 @@
     const cfg = state.config;
     let noticeHtml = "";
     if (!state.configExistsInDatastore) {
-      noticeHtml = `<div class="empty-note">
+      noticeHtml += `<div class="empty-note">
         No configuration found at <code>${DS_NAMESPACE}/${DS_KEY}</code> — showing ${cfg.jobs.length}
-        example job(s) and ${cfg.instances.length} example instance(s). Click Edit to set your real
-        instances, route IDs, and program UIDs, then save to the datastore.
+        example job(s). Click Edit to set your real program UIDs, then save to the datastore.
+      </div>`;
+    }
+    if (!state.instancesExistInDatastore) {
+      noticeHtml += `<div class="empty-note">
+        No shared instances found at <code>${SHARED_INSTANCES_NAMESPACE}/${SHARED_INSTANCES_KEY}</code> — showing
+        ${state.instances.length} example instance(s). This document is shared with datastore-push, app-push,
+        etc., so set it up once there and every push tool will pick it up.
       </div>`;
     }
     el.configView.innerHTML = `
@@ -471,7 +508,8 @@
         <dt>Local export base</dt>
         <dd>${escapeHtml(cfg.local.exportUrlBase)}</dd>
         <dt>Target instances</dt>
-        <dd>${cfg.instances.map(i => escapeHtml(i.label) + (i.routeId ? "" : " (no route set)")).join(", ") || "(none configured)"}</dd>
+        <dd>${state.instances.map(i => escapeHtml(i.label) + (i.routeId ? "" : " (no route set)")).join(", ") || "(none configured)"}
+          <span style="color:var(--ink-soft);"> — from ${SHARED_INSTANCES_NAMESPACE}/${SHARED_INSTANCES_KEY}</span></dd>
         <dt>Default import strategy</dt>
         <dd>${escapeHtml(cfg.defaultImportParams.importStrategy)} / atomic ${escapeHtml(cfg.defaultImportParams.atomicMode)} / merge ${escapeHtml(cfg.defaultImportParams.mergeMode)}</dd>
         <dt>Polling</dt>
@@ -532,11 +570,6 @@
       el.configFormError.classList.remove("hidden");
       return;
     }
-    if (!Array.isArray(parsed.instances) || !parsed.instances.length) {
-      el.configFormError.textContent = "Config must include a non-empty \"instances\" array.";
-      el.configFormError.classList.remove("hidden");
-      return;
-    }
     el.saveConfigBtn.disabled = true;
     el.saveConfigBtn.textContent = "Saving…";
     try {
@@ -545,19 +578,15 @@
       state.configExistsInDatastore = true;
       state.runStateByJob = {};
       state.config.jobs.forEach(j => {
-        state.runStateByJob[j.id] = { status: "pending", steps: {}, log: [], summary: null };
+        state.runStateByJob[j.id] = { status: "pending", steps: {}, log: [], instanceRuns: {}, summary: null };
       });
       if (!state.config.jobs.find(j => j.id === state.selectedJobId)) {
         state.selectedJobId = state.config.jobs[0].id;
-      }
-      if (!state.config.instances.find(i => i.id === state.selectedInstanceId)) {
-        state.selectedInstanceId = state.config.instances.length ? state.config.instances[0].id : null;
       }
       el.configEditForm.classList.add("hidden");
       applyConfigVisibility();
       el.editConfigBtn.classList.remove("hidden");
       renderConfigView();
-      renderInstanceSelect();
       renderJobSelect();
       renderSelectedJob();
     } catch (e) {
@@ -572,24 +601,49 @@
   el.dryRunToggle.addEventListener("change", renderSelectedJob);
 
   /* ---------------------------------------------------------------------
-   * Instance select dropdown (push target)
+   * Per-instance progress rows (push target = every configured instance)
    * -------------------------------------------------------------------*/
 
-  function renderInstanceSelect() {
-    const cfg = state.config;
-    el.instanceSelect.innerHTML = (cfg.instances || []).map(i =>
-      `<option value="${escapeHtml(i.id)}">${escapeHtml(i.label)}${i.routeId ? "" : "  (no route set)"}</option>`
-    ).join("");
-    if (state.selectedInstanceId) el.instanceSelect.value = state.selectedInstanceId;
+  function renderInstanceRows() {
+    const rs = state.runStateByJob[state.selectedJobId];
+    el.instanceRows.innerHTML = (state.instances || []).map(inst => {
+      const run = (rs && rs.instanceRuns[inst.id]) || { status: "pending" };
+      const msg = instanceStatusMessage(run);
+      return `
+        <div class="instance-row">
+          <div class="status-dot ${run.status === "pending" ? "" : run.status}" id="inst-dot-${escapeHtml(inst.id)}"></div>
+          <div class="info">
+            <div class="label">${escapeHtml(inst.label)}${inst.routeId ? "" : " (no route set)"}</div>
+            <div class="msg" id="inst-msg-${escapeHtml(inst.id)}">${escapeHtml(msg)}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
   }
 
-  el.instanceSelect.addEventListener("change", () => {
-    state.selectedInstanceId = el.instanceSelect.value;
-    renderSelectedJob();
-  });
+  function instanceStatusMessage(run) {
+    if (run.status === "pending") return "Pending";
+    if (run.status === "running") return "Pushing…";
+    if (run.status === "done") {
+      const s = run.stats || {};
+      return `Done — ${s.created||0} created, ${s.updated||0} updated, ${s.deleted||0} deleted, ${s.ignored||0} ignored`;
+    }
+    if (run.status === "error") {
+      return (run.errorMessages && run.errorMessages.length) ? run.errorMessages[0] : (run.message || "Failed");
+    }
+    return "";
+  }
 
-  function getSelectedInstance() {
-    return (state.config.instances || []).find(i => i.id === state.selectedInstanceId) || null;
+  function setInstanceRun(jobId, instanceId, patch) {
+    const rs = state.runStateByJob[jobId];
+    rs.instanceRuns[instanceId] = { ...rs.instanceRuns[instanceId], ...patch };
+    if (jobId === state.selectedJobId) {
+      const dot = document.getElementById(`inst-dot-${instanceId}`);
+      const msg = document.getElementById(`inst-msg-${instanceId}`);
+      const run = rs.instanceRuns[instanceId];
+      if (dot) dot.className = "status-dot " + (run.status === "pending" ? "" : run.status);
+      if (msg) msg.textContent = instanceStatusMessage(run);
+    }
   }
 
   /* ---------------------------------------------------------------------
@@ -667,21 +721,21 @@
     const job = getSelectedJob();
     if (!job) return;
     const cfg = state.config;
-    const instance = getSelectedInstance();
     const dryRun = el.dryRunToggle.checked;
 
     el.exportUrlDisplay.textContent = resolveExportUrl(cfg, job);
-    el.importUrlDisplay.textContent = resolveImportUrl(instance, job, dryRun);
 
-    const rs = state.runStateByJob[job.id] || { status: "pending", steps: {}, log: [], summary: null };
+    const rs = state.runStateByJob[job.id] || { status: "pending", steps: {}, log: [], instanceRuns: {}, summary: null };
 
     el.jobStatusPill.className = "job-status-pill " + rs.status;
     el.jobStatusPill.textContent = rs.status;
 
-    ["fetch", "exclude", "import", "poll"].forEach(step => {
+    ["fetch", "exclude", "push"].forEach(step => {
       const dot = el.stepDots.querySelector(`[data-step="${step}"]`);
       dot.setAttribute("data-status", rs.steps[step] || "pending");
     });
+
+    renderInstanceRows();
 
     el.log.innerHTML = rs.log.map(entry =>
       `<div class="entry ${entry.level}"><span class="t">${entry.time}</span>${escapeHtml(entry.message)}</div>`
@@ -762,7 +816,7 @@
     return data;
   }
 
-  async function pollTask(jobId, notifierUrl, intervalMs, timeoutMs) {
+  async function pollTask(jobId, instanceLabel, notifierUrl, intervalMs, timeoutMs) {
     const start = Date.now();
     let lastMessage = null;
     while (Date.now() - start < timeoutMs) {
@@ -772,7 +826,7 @@
         if (Array.isArray(messages) && messages.length) {
           const latest = messages[messages.length - 1];
           if (latest.message !== lastMessage) {
-            jobLog(jobId, latest.message, (latest.level || "info").toLowerCase());
+            jobLog(jobId, `[${instanceLabel}] ${latest.message}`, (latest.level || "info").toLowerCase());
             lastMessage = latest.message;
           }
           // The "completed" message isn't guaranteed to be the last element
@@ -808,44 +862,73 @@
 
   function renderSummaryHtml(summary, dryRun) {
     const stats = summary.stats || { created: 0, updated: 0, deleted: 0, ignored: 0 };
-    const errorMessages = summary.errorMessages || [];
-    const status = summary.status || "OK";
-    const pillClass = status === "OK" || status === "SUCCESS" ? "ok" : (status === "WARNING" ? "warn" : "err");
+    const pillClass = summary.instancesFailed === 0 ? "ok" : (summary.instancesSucceeded === 0 ? "err" : "warn");
+    const pillLabel = summary.instancesFailed === 0
+      ? "All instances OK"
+      : (summary.instancesSucceeded === 0 ? "All instances failed" : `${summary.instancesFailed} instance(s) failed`);
     let html = `<div class="stat-grid">
+      <div class="stat"><div class="n">${summary.instancesSucceeded}/${summary.instancesTotal}</div><div class="l">Instances OK</div></div>
       <div class="stat"><div class="n">${stats.created}</div><div class="l">Created</div></div>
       <div class="stat"><div class="n">${stats.updated}</div><div class="l">Updated</div></div>
       <div class="stat"><div class="n">${stats.deleted}</div><div class="l">Deleted</div></div>
-      <div class="stat"><div class="n">${stats.ignored}</div><div class="l">Ignored</div></div>
     </div>`;
-    html = `<span class="status-pill ${pillClass}">${escapeHtml(status)}${dryRun ? " · dry run" : ""}</span>` + html;
-    if (errorMessages.length) {
-      html += `<details class="err-details">
-        <summary>${errorMessages.length} error(s) reported</summary>
-        ${errorMessages.slice(0, 30).map(m => `<div class="err-item">${escapeHtml(m)}</div>`).join("")}
-        ${errorMessages.length > 30 ? `<div class="err-item">…and ${errorMessages.length - 30} more</div>` : ""}
-      </details>`;
-    }
+    html = `<span class="status-pill ${pillClass}">${pillLabel}${dryRun ? " · dry run" : ""}</span>` + html;
     return html;
   }
 
-  async function runJob(job, instance, cfg, dryRun) {
+  // Pushes already-fetched, already-excluded metadata to ONE instance:
+  // import -> (if async) poll -> fetch summary. Throws on failure; the
+  // caller (runJobAllInstances) is responsible for catching this so one
+  // instance's failure doesn't stop the others.
+  async function pushJobToInstance(jobId, job, instance, cfg, dryRun, metadata) {
+    const importUrl = resolveImportUrl(instance, job, dryRun);
+    jobLog(jobId, `[${instance.label}] Pushing${dryRun ? " (dry run)" : ""}: ${importUrl}`);
+    const importResponse = await submitImport(metadata, importUrl);
+
+    const taskId = importResponse && importResponse.response && importResponse.response.id;
+    const isAsync = String({ ...cfg.defaultImportParams, ...(job.importParamOverrides || {}) }.async).toLowerCase() === "true";
+
+    let rawSummary = importResponse;
+    if (isAsync && taskId) {
+      const notifierPath = importResponse.response.relativeNotifierEndpoint || `/system/tasks/METADATA_IMPORT/${taskId}`;
+      const summaryPath = importResponse.response.relativeSummaryEndpoint || `/system/taskSummaries/METADATA_IMPORT/${taskId}`;
+      jobLog(jobId, `[${instance.label}] Tracking job ${taskId}…`);
+      await pollTask(jobId, instance.label, resolveEndpoint(instance, notifierPath), cfg.polling.intervalMs, cfg.polling.timeoutMs);
+      rawSummary = await fetchSummary(resolveEndpoint(instance, summaryPath));
+    } else {
+      jobLog(jobId, `[${instance.label}] Import ran synchronously; using the immediate response as the summary.`);
+    }
+
+    const stats = extractStats(rawSummary);
+    const errorMessages = collectErrorMessages(rawSummary);
+    const status = rawSummary.status || (rawSummary.response && rawSummary.response.status) || "OK";
+
+    return { stats, errorMessages, status };
+  }
+
+  async function runJobAllInstances(job, cfg, dryRun) {
     const jobId = job.id;
-    state.runStateByJob[jobId] = { status: "running", steps: {}, log: state.runStateByJob[jobId] ? state.runStateByJob[jobId].log : [], summary: null };
+    const instances = state.instances || [];
+
+    state.runStateByJob[jobId] = { status: "running", steps: {}, log: [], instanceRuns: {}, summary: null };
+    instances.forEach(inst => {
+      state.runStateByJob[jobId].instanceRuns[inst.id] = { status: "pending", stats: null, errorMessages: [] };
+    });
     if (jobId === state.selectedJobId) renderSelectedJob();
 
-    if (!instance || !instance.routeId) {
-      jobLog(jobId, "No target instance selected, or its route ID is not set. Edit the configuration first.", "error");
+    if (!instances.length) {
+      jobLog(jobId, "No instances configured. Edit the shared instances/config document first.", "error");
       setJobStatus(jobId, "error");
-      return { ok: false, message: "No target instance / route configured." };
+      return null;
     }
 
     const exportUrl = resolveExportUrl(cfg, job);
-    const importUrl = resolveImportUrl(instance, job, dryRun);
+    let metadata;
 
     try {
       setJobStep(jobId, "fetch", "running");
       jobLog(jobId, `Reading local metadata: ${exportUrl}`);
-      const metadata = await fetchLocalMetadata(exportUrl);
+      metadata = await fetchLocalMetadata(exportUrl);
       const topLevelTypes = Object.keys(metadata).filter(k => Array.isArray(metadata[k]));
       jobLog(jobId, `Received ${topLevelTypes.length} object type(s).`, "success");
       setJobStep(jobId, "fetch", "done");
@@ -855,68 +938,92 @@
       if (removed.length) jobLog(jobId, `Excluded: ${removed.join(", ")}`, "warn");
       else jobLog(jobId, "No configured exclusions matched this payload.");
       setJobStep(jobId, "exclude", "done");
-
-      setJobStep(jobId, "import", "running");
-      jobLog(jobId, `Pushing to ${instance.label}${dryRun ? " (dry run)" : ""}: ${importUrl}`);
-      const importResponse = await submitImport(metadata, importUrl);
-      setJobStep(jobId, "import", "done");
-
-      const taskId = importResponse && importResponse.response && importResponse.response.id;
-      const isAsync = String({ ...cfg.defaultImportParams, ...(job.importParamOverrides || {}) }.async).toLowerCase() === "true";
-
-      let rawSummary = importResponse;
-      if (isAsync && taskId) {
-        setJobStep(jobId, "poll", "running");
-        const notifierPath = importResponse.response.relativeNotifierEndpoint || `/system/tasks/METADATA_IMPORT/${taskId}`;
-        const summaryPath = importResponse.response.relativeSummaryEndpoint || `/system/taskSummaries/METADATA_IMPORT/${taskId}`;
-        jobLog(jobId, `Tracking job ${taskId} on ${instance.label}…`);
-        await pollTask(jobId, resolveEndpoint(instance, notifierPath), cfg.polling.intervalMs, cfg.polling.timeoutMs);
-        rawSummary = await fetchSummary(resolveEndpoint(instance, summaryPath));
-        setJobStep(jobId, "poll", "done");
-      } else {
-        setJobStep(jobId, "poll", "done");
-        jobLog(jobId, "Import ran synchronously; using the immediate response as the summary.");
-      }
-
-      const stats = extractStats(rawSummary);
-      const errorMessages = collectErrorMessages(rawSummary);
-      const status = rawSummary.status || (rawSummary.response && rawSummary.response.status) || "OK";
-
-      state.runStateByJob[jobId].summary = { stats, errorMessages, status };
-      setJobStatus(jobId, "done");
-      jobLog(jobId, dryRun ? "Dry run complete." : `Push to ${instance.label} complete.`, "success");
-
-      return { ok: true, stats };
-
     } catch (e) {
       jobLog(jobId, e.message, "error");
+      setJobStep(jobId, "fetch", state.runStateByJob[jobId].steps.fetch === "running" ? "error" : state.runStateByJob[jobId].steps.fetch);
+      setJobStep(jobId, "exclude", state.runStateByJob[jobId].steps.exclude === "running" ? "error" : state.runStateByJob[jobId].steps.exclude);
       setJobStatus(jobId, "error");
-      const rs = state.runStateByJob[jobId];
-      Object.keys(rs.steps).forEach(step => {
-        if (rs.steps[step] === "running") rs.steps[step] = "error";
-      });
-      if (jobId === state.selectedJobId) renderSelectedJob();
-      return { ok: false, message: e.message };
+      return null;
     }
+
+    setJobStep(jobId, "push", "running");
+
+    // Push to each instance in turn. One instance failing (missing route,
+    // network error, import errors) does not stop the others -- each
+    // instance's outcome is tracked and logged independently.
+    let totalCreated = 0, totalUpdated = 0, totalDeleted = 0, totalIgnored = 0;
+    let instancesSucceeded = 0, instancesFailed = 0;
+
+    for (const instance of instances) {
+      if (!instance.routeId) {
+        setInstanceRun(jobId, instance.id, { status: "error", errorMessages: ["No route ID set"] });
+        jobLog(jobId, `[${instance.label}] Skipped — no route ID set. Edit the configuration first.`, "error");
+        instancesFailed++;
+        continue;
+      }
+
+      setInstanceRun(jobId, instance.id, { status: "running" });
+
+      try {
+        const result = await pushJobToInstance(jobId, job, instance, cfg, dryRun, metadata);
+        const failed = result.errorMessages.length > 0;
+        setInstanceRun(jobId, instance.id, { status: failed ? "error" : "done", stats: result.stats, errorMessages: result.errorMessages });
+
+        totalCreated += result.stats.created || 0;
+        totalUpdated += result.stats.updated || 0;
+        totalDeleted += result.stats.deleted || 0;
+        totalIgnored += result.stats.ignored || 0;
+        if (failed) instancesFailed++; else instancesSucceeded++;
+
+        jobLog(
+          jobId,
+          `[${instance.label}] ${dryRun ? "Dry run complete" : "Push complete"}${failed ? ` with ${result.errorMessages.length} error(s)` : ""}.`,
+          failed ? "warn" : "success"
+        );
+      } catch (e) {
+        setInstanceRun(jobId, instance.id, { status: "error", errorMessages: [e.message] });
+        jobLog(jobId, `[${instance.label}] ${e.message}`, "error");
+        instancesFailed++;
+      }
+    }
+
+    setJobStep(jobId, "push", instancesFailed && !instancesSucceeded ? "error" : "done");
+
+    const summary = {
+      instancesTotal: instances.length,
+      instancesSucceeded,
+      instancesFailed,
+      stats: { created: totalCreated, updated: totalUpdated, deleted: totalDeleted, ignored: totalIgnored }
+    };
+    state.runStateByJob[jobId].summary = summary;
+    setJobStatus(jobId, instancesFailed === 0 ? "done" : (instancesSucceeded === 0 ? "error" : "done"));
+    jobLog(
+      jobId,
+      instancesFailed === 0
+        ? "All instances pushed successfully."
+        : `Completed — ${instancesSucceeded}/${instances.length} instance(s) succeeded, ${instancesFailed} failed.`,
+      instancesFailed === 0 ? "success" : "warn"
+    );
+
+    return summary;
   }
 
   el.syncBtn.addEventListener("click", async () => {
     if (state.running) return;
     const job = getSelectedJob();
-    const instance = getSelectedInstance();
     if (!job) return;
     state.running = true;
     el.syncBtn.disabled = true;
     const dryRun = el.dryRunToggle.checked;
     const startedAt = Date.now();
-    const result = await runJob(job, instance, state.config, dryRun);
-    recordHistory(job.label, instance ? instance.label : "(no instance)", result, Date.now() - startedAt, dryRun);
+    const summary = await runJobAllInstances(job, state.config, dryRun);
+    recordHistory(job.label, summary, Date.now() - startedAt, dryRun);
     state.running = false;
     el.syncBtn.disabled = false;
   });
 
-  function recordHistory(label, instanceLabel, result, durationMs, dryRun) {
-    state.history.unshift({ time: new Date(), label, instanceLabel, result, durationMs, dryRun });
+  function recordHistory(label, summary, durationMs, dryRun) {
+    state.history.unshift({ time: new Date(), label, summary, durationMs, dryRun });
     state.history = state.history.slice(0, 20);
     renderHistory();
   }
@@ -924,18 +1031,24 @@
   function renderHistory() {
     if (!state.history.length) return;
     el.historyBody.innerHTML = state.history.map(h => {
-      const pillClass = !h.result.ok ? "err" : (h.dryRun ? "warn" : "ok");
-      const label = !h.result.ok
-        ? `Failed — ${h.result.message}`
-        : (h.dryRun ? "Dry run validated" : "Pushed");
-      const stats = h.result.stats;
-      const statsLabel = stats
-        ? ` (${stats.created||0} created, ${stats.updated||0} updated, ${stats.deleted||0} deleted, ${stats.ignored||0} ignored)`
-        : "";
+      const s = h.summary;
+      if (!s) {
+        return `<div class="history-row">
+          <span class="when">${h.time.toLocaleString()}</span>
+          <span class="status-pill err">Failed</span>
+          <span class="what"><strong>${escapeHtml(h.label)}</strong> — aborted before any instance was pushed to · ${(h.durationMs/1000).toFixed(1)}s</span>
+        </div>`;
+      }
+      const pillClass = s.instancesFailed === 0 ? (h.dryRun ? "warn" : "ok") : (s.instancesSucceeded === 0 ? "err" : "warn");
+      const label = s.instancesFailed === 0
+        ? (h.dryRun ? "Dry run validated" : "Pushed")
+        : `${s.instancesSucceeded}/${s.instancesTotal} succeeded`;
+      const stats = s.stats;
+      const statsLabel = ` (${stats.created||0} created, ${stats.updated||0} updated, ${stats.deleted||0} deleted, ${stats.ignored||0} ignored)`;
       return `<div class="history-row">
         <span class="when">${h.time.toLocaleString()}</span>
         <span class="status-pill ${pillClass}">${escapeHtml(label)}</span>
-        <span class="what"><strong>${escapeHtml(h.label)}</strong> → ${escapeHtml(h.instanceLabel)}${statsLabel} · ${(h.durationMs/1000).toFixed(1)}s</span>
+        <span class="what"><strong>${escapeHtml(h.label)}</strong> → ${s.instancesTotal} instance(s)${statsLabel} · ${(h.durationMs/1000).toFixed(1)}s</span>
       </div>`;
     }).join("");
   }
