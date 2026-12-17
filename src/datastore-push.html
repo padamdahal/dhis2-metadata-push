@@ -3,222 +3,73 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<base target="_self">
 <title>Datastore Push</title>
-<style>
-  :root{
-    --ink:#12202e;
-    --ink-soft:#4c6272;
-    --line:#dbe3e8;
-    --paper:#f5f7f8;
-    --panel:#ffffff;
-    --accent:#1c5d7a;
-    --accent-soft:#e4eef2;
-    --ok:#1c7c4d;
-    --ok-bg:#e6f4ec;
-    --warn:#9a6b0a;
-    --warn-bg:#fbf1de;
-    --err:#a3341f;
-    --err-bg:#fceae6;
-    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-    --sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  }
-  *{box-sizing:border-box;}
-  body{
-    margin:0;
-    font-family:var(--sans);
-    background:var(--paper);
-    color:var(--ink);
-    line-height:1.5;
-  }
-  .app{
-    max-width:920px;
-    margin:0 auto;
-    padding:28px 20px 60px;
-  }
-  header.top{
-    display:flex;
-    align-items:baseline;
-    justify-content:space-between;
-    gap:16px;
-    margin-bottom:24px;
-    flex-wrap:wrap;
-  }
-  header.top h1{font-size:20px;font-weight:700;margin:0;letter-spacing:-0.01em;}
-  header.top .subtitle{color:var(--ink-soft);font-size:13px;margin-top:2px;}
-  .conn-badge{
-    display:inline-flex;align-items:center;gap:6px;
-    font-size:12px;font-weight:600;padding:5px 10px;border-radius:20px;
-    background:var(--accent-soft);color:var(--accent);white-space:nowrap;
-  }
-  .conn-badge .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);}
-
-  .card{
-    background:var(--panel);
-    border:1px solid var(--line);
-    border-radius:10px;
-    padding:20px 22px;
-    margin-bottom:18px;
-  }
-  .card h2{
-    font-size:13px;text-transform:uppercase;letter-spacing:.06em;
-    color:var(--ink-soft);margin:0 0 14px 0;font-weight:700;
-  }
-  .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;}
-  .card-head h2{margin:0;}
-
-  .kv-grid{display:grid;grid-template-columns:170px 1fr;row-gap:10px;column-gap:14px;font-size:13.5px;}
-  .kv-grid dt{color:var(--ink-soft);}
-  .kv-grid dd{margin:0;font-family:var(--mono);word-break:break-all;}
-
-  .empty-note{
-    font-size:13px;color:var(--warn);background:var(--warn-bg);
-    border-radius:6px;padding:10px 12px;margin-bottom:14px;
-  }
-
-  button{
-    font-family:var(--sans);font-size:13.5px;font-weight:600;
-    border-radius:7px;border:1px solid var(--line);background:var(--panel);
-    color:var(--ink);padding:8px 14px;cursor:pointer;white-space:nowrap;
-  }
-  button:hover{border-color:var(--accent);color:var(--accent);}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
-  button.primary:hover{opacity:.92;color:#fff;}
-  button:disabled{opacity:.45;cursor:not-allowed;}
-  button.ghost{background:transparent;border-color:transparent;color:var(--ink-soft);}
-  button.ghost:hover{color:var(--accent);}
-
-  textarea{
-    width:100%;min-height:220px;font-family:var(--mono);font-size:12.5px;
-    border:1px solid var(--line);border-radius:8px;padding:12px;
-    background:#fbfcfd;color:var(--ink);resize:vertical;
-  }
-  .form-actions{display:flex;gap:8px;margin-top:10px;}
-  .form-error{color:var(--err);font-size:12.5px;margin-top:8px;}
-
-
-
-  .url-row{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);}
-  .url-row:first-of-type{border-top:none;padding-top:0;}
-  .url-row .label{
-    flex:0 0 90px;font-size:11.5px;font-weight:700;color:var(--ink-soft);
-    text-transform:uppercase;letter-spacing:.03em;padding-top:5px;
-  }
-  .url-row code{
-    flex:1;font-family:var(--mono);font-size:12.5px;background:#fbfcfd;
-    border:1px solid var(--line);border-radius:6px;padding:7px 10px;
-    word-break:break-all;display:block;
-  }
-
-  .action-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px;}
-
-  .step-dots{display:flex;gap:5px;align-items:center;}
-  .step-dots .sd{width:10px;height:10px;border-radius:50%;background:var(--line);transition:background .2s ease;}
-  .step-dots .sd[data-status="running"]{background:var(--accent);animation:pulse 1.1s infinite;}
-  .step-dots .sd[data-status="done"]{background:var(--ok);}
-  .step-dots .sd[data-status="error"]{background:var(--err);}
-  @keyframes pulse{
-    0%{box-shadow:0 0 0 0 rgba(28,93,122,.35);}
-    70%{box-shadow:0 0 0 6px rgba(28,93,122,0);}
-    100%{box-shadow:0 0 0 0 rgba(28,93,122,0);}
-  }
-  .step-labels{display:flex;gap:16px;font-size:11px;color:var(--ink-soft);margin-top:6px;}
-
-  .job-status-pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--paper);color:var(--ink-soft);}
-  .job-status-pill.running{background:var(--accent-soft);color:var(--accent);}
-  .job-status-pill.done{background:var(--ok-bg);color:var(--ok);}
-  .job-status-pill.error{background:var(--err-bg);color:var(--err);}
-  .job-status-pill.warn{background:var(--warn-bg);color:var(--warn);}
-
-  .instance-rows{margin-top:14px;}
-  .instance-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);}
-  .instance-row:first-child{border-top:none;}
-  .instance-row .status-dot{width:10px;height:10px;border-radius:50%;background:var(--line);flex-shrink:0;}
-  .instance-row .status-dot.running{background:var(--accent);animation:pulse 1.1s infinite;}
-  .instance-row .status-dot.done{background:var(--ok);}
-  .instance-row .status-dot.error{background:var(--err);}
-  .instance-row .info{flex:1;min-width:0;}
-  .instance-row .label{font-size:13px;font-weight:600;color:var(--ink);}
-  .instance-row .msg{font-size:12px;color:var(--ink-soft);}
-
-  .log{
-    background:#0f1a22;color:#c9d6dd;border-radius:8px;padding:12px 14px;
-    font-family:var(--mono);font-size:12px;max-height:280px;overflow-y:auto;margin-top:16px;
-  }
-  .log .entry{padding:2px 0;white-space:pre-wrap;word-break:break-word;}
-  .log .t{color:#6b8494;margin-right:8px;}
-  .log .entry.success{color:#7bd6a4;}
-  .log .entry.error{color:#f2968a;}
-  .log .entry.warn{color:#e8c27a;}
-  .log:empty::before{content:"Click Push to all instances above to begin.";color:#57707c;}
-
-  .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;}
-  .stat{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;text-align:center;}
-  .stat .n{font-size:19px;font-weight:700;}
-  .stat .l{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;}
-  details.err-details{margin-top:10px;}
-  details.err-details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--err);}
-  .err-item{font-size:12.5px;font-family:var(--mono);background:var(--err-bg);border-radius:6px;padding:8px 10px;margin-top:6px;word-break:break-word;}
-
-  .history-row{display:flex;align-items:center;gap:12px;font-size:13px;padding:9px 0;border-top:1px solid var(--line);}
-  .history-row:first-of-type{border-top:none;}
-  .history-row .when{color:var(--ink-soft);flex:0 0 150px;font-family:var(--mono);font-size:12px;}
-  .history-row .what{flex:1;}
-  .status-pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;}
-  .status-pill.ok{background:var(--ok-bg);color:var(--ok);}
-  .status-pill.err{background:var(--err-bg);color:var(--err);}
-  .status-pill.warn{background:var(--warn-bg);color:var(--warn);}
-  .hidden{display:none !important;}
-</style>
+<link rel="stylesheet" href="assets/css/styles.css">
 </head>
 <body>
-<div class="app">
-  <section class="card">
-    <div class="card-head">
-      <h2 style="width:100%;">Datastore Push <a style="float:right;text-decoration:none" href="index.html">Back</a></h2>
-      <div class="subtitle" style="color:#777;font-size:90%;">Scans every namespace/key and pushes it all to every configured instance, one at a time.</div>
+<header class="dhis-topbar">
+  <div class="dhis-topbar-inner">
+    <div class="dhis-brand">
+      <img class="dhis-brand-icon" src="assets/img/icon.png" alt="Metadata Push icon" width="28" height="28">
+      <nav class="dhis-breadcrumbs" aria-label="Breadcrumb">
+        <a href="index.html" target="_self">Metadata Push</a>
+        <span class="sep" aria-hidden="true">/</span>
+        <span class="current">Datastore Push</span>
+      </nav>
     </div>
-    <div id="configView" class="hidden"></div>
-    <div id="configEditForm" class="hidden">
-      <textarea id="configTextarea" spellcheck="false"></textarea>
-      <div class="form-error hidden" id="configFormError"></div>
-      <div class="form-actions">
-        <button class="primary" id="saveConfigBtn">Save configuration</button>
-        <button class="ghost" id="cancelConfigBtn">Cancel</button>
-      </div>
+    <div class="dhis-topbar-actions">
+      <a class="btn sm" href="index.html" target="_self">Back to Tools</a>
     </div>
-  </section>
-  
+  </div>
+</header>
+
+<main class="app">
+  <div class="page-intro">
+    <h1>Datastore Push</h1>
+    <p class="subtitle">Scans every local datastore namespace and key, then pushes all non-system entries to every configured instance, one at a time.</p>
+  </div>
+
+  <div id="configView" class="hidden"></div>
+  <div id="configEditForm" class="hidden">
+    <textarea id="configTextarea" spellcheck="false" aria-label="Datastore push configuration JSON"></textarea>
+    <div class="form-error hidden" id="configFormError"></div>
+    <div class="form-actions">
+      <button class="primary" id="saveConfigBtn">Save configuration</button>
+      <button class="ghost" id="cancelConfigBtn">Cancel</button>
+    </div>
+  </div>
+
   <section class="card">
     <div class="card-head">
       <h2>Push</h2>
       <span class="job-status-pill" id="statusPill">pending</span>
     </div>
 
-    <div class="action-row">
+    <div class="action-row" style="margin-top:0;">
       <button class="primary" id="pushBtn">Push to all instances</button>
-      <span class="step-dots" id="stepDots">
-        <span class="sd" data-step="scan"></span>
-        <span class="sd" data-step="push"></span>
-      </span>
     </div>
-    <div class="step-labels">
-      <span>Scan local</span><span>Push to all instances</span>
+
+    <div class="step-track">
+      <div class="step-dots" id="stepDots">
+        <span class="step-item"><span class="sd" data-step="scan"></span>Scan local</span>
+        <span class="step-item"><span class="sd" data-step="push"></span>Push to all instances</span>
+      </div>
     </div>
 
     <div class="instance-rows" id="instanceRows"></div>
 
-    <div class="log" id="log"></div>
+    <div class="log log-datastore" id="log"></div>
     <div id="summaryBody"></div>
   </section>
 
   <section class="card">
     <h2>Recent runs</h2>
     <div id="historyBody">
-      <div class="empty-note" style="background:var(--paper);color:var(--ink-soft);">No pushes run yet this session.</div>
+      <div class="empty-note neutral">No pushes run yet this session.</div>
     </div>
   </section>
-
-</div>
+</main>
 
 <script>
 (function(){
@@ -227,7 +78,6 @@
   /* Setup */
   const LOCAL_API_BASE = "../../../api";
 
-  // Share list of remote instances to push the datastore to
   const DS_NAMESPACE = "remoteInstances";
   const DS_KEY = "config";
 
@@ -267,7 +117,7 @@
     historyBody: document.getElementById("historyBody")
   };
 
-  /* Datastore helpers (config storage on THIS instance) */
+  /* Datastore helpers */
 
   async function dsGet(namespace, key) {
     const res = await fetch(`${LOCAL_API_BASE}/dataStore/${namespace}/${key}`, {
@@ -294,7 +144,7 @@
     return true;
   }
 
-  /* Config load / render / edit */
+  /* Config load */
   async function loadConfig() {
     try {
       const stored = await dsGet(DS_NAMESPACE, DS_KEY);
@@ -313,7 +163,6 @@
     (state.config.instances || []).forEach(i => {
       state.instanceRuns[i.id] = { status: "pending", created: 0, updated: 0, failed: 0, errors: [] };
     });
-    //renderConfigView();
     renderInstanceRows();
     renderRun();
   }
@@ -476,7 +325,7 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(value)
     });
-    
+
     if (!res.ok) {
       const body = await res.text().catch(() => "");
       throw new Error(`${namespace}/${key}: ${method} failed (HTTP ${res.status}) ${body}`);
@@ -487,16 +336,16 @@
   async function pushEntriesToInstance(instance, entries) {
     let created = 0, updated = 0, failed = 0;
     const errors = [];
-    const excludedNamespaces = ["remoteInstances", "appPushGithub","analytics","capture","datastorePush","metadataPush","METADATASTORE"];
+    const excludedNamespaces = ["remoteInstances", "appPushGithub", "analytics", "capture", "datastorePush", "metadataPush", "METADATASTORE"];
     for (const { namespace, key, value } of entries) {
       try {
-        if(!excludedNamespaces.includes(namespace)){
+        if (!excludedNamespaces.includes(namespace)) {
           const method = await pushEntry(instance, namespace, key, value);
           if (method === "POST")
             created++;
           else
             updated++;
-          
+
           addLog(`[${instance.label}] ${method === "POST" ? "CREATED" : "UPDATED"} ${namespace}/${key}`, "success");
         }
       } catch (e) {
@@ -540,9 +389,6 @@
 
     setStep("push", "running");
 
-    // Push to each instance in turn. One instance failing (missing route,
-    // network error, individual key failures) does not stop the others --
-    // each instance's outcome is tracked and logged independently.
     let totalCreated = 0, totalUpdated = 0, totalFailed = 0;
     let instancesSucceeded = 0, instancesFailed = 0;
 
@@ -638,5 +484,6 @@
 
 })();
 </script>
+<script src="assets/js/iframe-nav.js"></script>
 </body>
 </html>

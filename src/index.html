@@ -3,188 +3,193 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<base target="_self">
 <title>Metadata Push</title>
-<style>
-  :root{
-    --ink:#12202e;
-    --ink-soft:#4c6272;
-    --line:#dbe3e8;
-    --paper:#f5f7f8;
-    --panel:#ffffff;
-    --accent:#1c5d7a;
-    --accent-soft:#e4eef2;
-    --ok:#1c7c4d;
-    --ok-bg:#e6f4ec;
-    --warn:#9a6b0a;
-    --warn-bg:#fbf1de;
-    --err:#a3341f;
-    --err-bg:#fceae6;
-    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-    --sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  }
-  *{box-sizing:border-box;}
-  body{
-    margin:0;
-    font-family:var(--sans);
-    background:var(--paper);
-    color:var(--ink);
-    line-height:1.5;
-  }
-  .app{
-    max-width:920px;
-    margin:0 auto;
-    padding:28px 20px 60px;
-  }
-  header.top{
-    display:flex;
-    align-items:baseline;
-    justify-content:space-between;
-    gap:16px;
-    margin-bottom:24px;
-    flex-wrap:wrap;
-  }
-  header.top h1{font-size:20px;font-weight:700;margin:0;letter-spacing:-0.01em;}
-  header.top .subtitle{color:var(--ink-soft);font-size:13px;margin-top:2px;}
-  .conn-badge{
-    display:inline-flex;align-items:center;gap:6px;
-    font-size:12px;font-weight:600;padding:5px 10px;border-radius:20px;
-    background:var(--accent-soft);color:var(--accent);white-space:nowrap;
-  }
-  .conn-badge .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);}
-
-  .card{
-    background:var(--panel);
-    border:1px solid var(--line);
-    border-radius:10px;
-    padding:20px 22px;
-    margin-bottom:18px;
-  }
-  .card h2{
-    font-size:13px;text-transform:uppercase;letter-spacing:.06em;
-    color:var(--ink-soft);margin:0 0 14px 0;font-weight:700;
-  }
-  .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;}
-  .card-head h2{margin:0;}
-
-  .kv-grid{display:grid;grid-template-columns:170px 1fr;row-gap:10px;column-gap:14px;font-size:13.5px;}
-  .kv-grid dt{color:var(--ink-soft);}
-  .kv-grid dd{margin:0;font-family:var(--mono);word-break:break-all;}
-
-  .empty-note{
-    font-size:13px;color:var(--warn);background:var(--warn-bg);
-    border-radius:6px;padding:10px 12px;margin-bottom:14px;
-  }
-
-  button{
-    font-family:var(--sans);font-size:13.5px;font-weight:600;
-    border-radius:7px;border:1px solid var(--line);background:var(--panel);
-    color:var(--ink);padding:8px 14px;cursor:pointer;white-space:nowrap;
-  }
-  button:hover{border-color:var(--accent);color:var(--accent);}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
-  button.primary:hover{opacity:.92;color:#fff;}
-  button:disabled{opacity:.45;cursor:not-allowed;}
-  button.ghost{background:transparent;border-color:transparent;color:var(--ink-soft);}
-  button.ghost:hover{color:var(--accent);}
-
-  textarea{
-    width:100%;min-height:340px;font-family:var(--mono);font-size:12.5px;
-    border:1px solid var(--line);border-radius:8px;padding:12px;
-    background:#fbfcfd;color:var(--ink);resize:vertical;
-  }
-  .form-actions{display:flex;gap:8px;margin-top:10px;}
-  .form-error{color:var(--err);font-size:12.5px;margin-top:8px;}
-
-  select#jobSelect, select#instanceSelect{
-    width:100%;
-    font-family:var(--sans);
-    font-size:14px;
-    font-weight:600;
-    padding:10px 12px;
-    border:1px solid var(--line);
-    border-radius:8px;
-    background:var(--panel);
-    color:var(--ink);
-    margin-bottom:14px;
-  }
-
-  .url-row{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);}
-  .url-row:first-of-type{border-top:none;padding-top:0;}
-  .url-row .label{
-    flex:0 0 90px;font-size:11.5px;font-weight:700;color:var(--ink-soft);
-    text-transform:uppercase;letter-spacing:.03em;padding-top:5px;
-  }
-  .url-row code{
-    flex:1;font-family:var(--mono);font-size:12.5px;background:#fbfcfd;
-    border:1px solid var(--line);border-radius:6px;padding:7px 10px;
-    word-break:break-all;display:block;
-  }
-
-  .action-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px;}
-  .toggle{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ink-soft);cursor:pointer;user-select:none;}
-  .toggle input{accent-color:var(--accent);width:14px;height:14px;}
-
-  .step-dots{display:flex;gap:5px;align-items:center;}
-  .step-dots .sd{width:10px;height:10px;border-radius:50%;background:var(--line);transition:background .2s ease;}
-  .step-dots .sd[data-status="running"]{background:var(--accent);animation:pulse 1.1s infinite;}
-  .step-dots .sd[data-status="done"]{background:var(--ok);}
-  .step-dots .sd[data-status="error"]{background:var(--err);}
-  @keyframes pulse{
-    0%{box-shadow:0 0 0 0 rgba(28,93,122,.35);}
-    70%{box-shadow:0 0 0 6px rgba(28,93,122,0);}
-    100%{box-shadow:0 0 0 0 rgba(28,93,122,0);}
-  }
-  .step-labels{display:flex;gap:16px;font-size:11px;color:var(--ink-soft);margin-top:6px;}
-
-  .job-status-pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--paper);color:var(--ink-soft);}
-  .job-status-pill.running{background:var(--accent-soft);color:var(--accent);}
-  .job-status-pill.done{background:var(--ok-bg);color:var(--ok);}
-  .job-status-pill.error{background:var(--err-bg);color:var(--err);}
-
-  .log{
-    background:#0f1a22;color:#c9d6dd;border-radius:8px;padding:12px 14px;
-    font-family:var(--mono);font-size:12px;max-height:240px;overflow-y:auto;margin-top:16px;
-  }
-  .log .entry{padding:2px 0;white-space:pre-wrap;word-break:break-word;}
-  .log .t{color:#6b8494;margin-right:8px;}
-  .log .entry.success{color:#7bd6a4;}
-  .log .entry.error{color:#f2968a;}
-  .log .entry.warn{color:#e8c27a;}
-  .log:empty::before{content:"Select a target instance and a job above, then click Push.";color:#57707c;}
-
-  .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;}
-  .stat{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;text-align:center;}
-  .stat .n{font-size:19px;font-weight:700;}
-  .stat .l{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;}
-  details.err-details{margin-top:10px;}
-  details.err-details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--err);}
-  .err-item{font-size:12.5px;font-family:var(--mono);background:var(--err-bg);border-radius:6px;padding:8px 10px;margin-top:6px;word-break:break-word;}
-
-  .history-row{display:flex;align-items:center;gap:12px;font-size:13px;padding:9px 0;border-top:1px solid var(--line);}
-  .history-row:first-of-type{border-top:none;}
-  .history-row .when{color:var(--ink-soft);flex:0 0 150px;font-family:var(--mono);font-size:12px;}
-  .history-row .what{flex:1;}
-  .status-pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;}
-  .status-pill.ok{background:var(--ok-bg);color:var(--ok);}
-  .status-pill.err{background:var(--err-bg);color:var(--err);}
-  .status-pill.warn{background:var(--warn-bg);color:var(--warn);}
-  .hidden{display:none !important;}
-</style>
+<meta name="description" content="DHIS2 synchronization tools for pushing metadata, datastore entries, and web apps across instances.">
+<link rel="stylesheet" href="assets/css/styles.css">
 </head>
 <body>
-<div class="app">
-  <header class="top">
-    <div>
-      <h1>Metadata Push</h1>
+<div id="homeView">
+  <header class="dhis-topbar">
+    <div class="dhis-topbar-inner">
+      <div class="dhis-brand">
+        <img class="dhis-brand-icon" src="assets/img/icon.png" alt="Metadata Push icon" width="28" height="28">
+        <nav class="dhis-breadcrumbs" aria-label="Breadcrumb">
+          <span class="current">Metadata Push</span>
+        </nav>
+      </div>
     </div>
   </header>
-  <section class="card">
-    <div class="action-row">
-      <a href="metadata-push.html" class="primary" id="metadataBtn">Metadata Push</a>
-      <a href="datastore-push.html" class="primary" id="datastoreBtn">Datastore Push</a>
-      <a href="app-push.html" class="primary" id="appBtn">App Push</a>
+
+  <main class="app">
+    <div class="page-intro">
+      <h1>Distribution Tools</h1>
+      <p class="subtitle">Push metadata, datastore configurations, and packaged web apps from this master DHIS2 instance to every configured remote instance.</p>
     </div>
-  </section>
+
+    <section class="tool-grid" aria-label="Push tools">
+      <article class="tool-card">
+        <div class="tool-card-top">
+          <div class="tool-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
+              <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
+              <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
+            </svg>
+          </div>
+          <h2>Metadata Push</h2>
+          <p>Export configured metadata jobs from this instance, apply exclusion rules, and validate or import them across all target instances.</p>
+          <div class="tool-meta">Config: <code>metadataPush/config</code></div>
+        </div>
+        <div class="tool-card-footer">
+          <a href="metadata-push.html" target="_self" class="btn btn-primary" id="metadataBtn">Open Metadata Push</a>
+        </div>
+      </article>
+
+      <article class="tool-card">
+        <div class="tool-card-top">
+          <div class="tool-icon teal" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="6" rx="1"></rect>
+              <rect x="3" y="14" width="18" height="6" rx="1"></rect>
+              <line x1="7" y1="7" x2="7.01" y2="7"></line>
+              <line x1="7" y1="17" x2="7.01" y2="17"></line>
+            </svg>
+          </div>
+          <h2>Datastore Push</h2>
+          <p>Scan every local datastore namespace and key, skip system namespaces automatically, and replicate entries to each remote instance.</p>
+          <div class="tool-meta">Instances: <code>remoteInstances/config</code></div>
+        </div>
+        <div class="tool-card-footer">
+          <a href="datastore-push.html" target="_self" class="btn btn-primary" id="datastoreBtn">Open Datastore Push</a>
+        </div>
+      </article>
+
+      <article class="tool-card">
+        <div class="tool-card-top">
+          <div class="tool-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+              <line x1="12" y1="22.08" x2="12" y2="12"></line>
+            </svg>
+          </div>
+          <h2>App Push</h2>
+          <p>Fetch packaged DHIS2 web app zip archives from GitHub and install them sequentially onto every configured target instance.</p>
+          <div class="tool-meta">Config: <code>appSyncGitHub/config</code></div>
+        </div>
+        <div class="tool-card-footer">
+          <a href="app-push.html" target="_self" class="btn btn-primary" id="appBtn">Open App Push</a>
+        </div>
+      </article>
+    </section>
+  </main>
 </div>
+
+<iframe id="toolFrame" class="hidden" title="Metadata Push Tool" src="about:blank"></iframe>
+
+<script>
+(function () {
+  "use strict";
+
+  var ALLOWED_PAGES = {
+    "metadata-push.html": "metadata-push",
+    "datastore-push.html": "datastore-push",
+    "app-push.html": "app-push"
+  };
+
+  var ROUTE_TO_PAGE = {
+    "metadata-push": "metadata-push.html",
+    "datastore-push": "datastore-push.html",
+    "app-push": "app-push.html"
+  };
+
+  var homeView = document.getElementById("homeView");
+  var toolFrame = document.getElementById("toolFrame");
+  var activePage = null;
+
+  function showHome(updateHash) {
+    activePage = null;
+    document.body.classList.remove("tool-open");
+    toolFrame.classList.add("hidden");
+    toolFrame.src = "about:blank";
+    homeView.classList.remove("hidden");
+    if (updateHash !== false && window.location.hash) {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }
+
+  function openPage(pageName, updateHash) {
+    if (!Object.prototype.hasOwnProperty.call(ALLOWED_PAGES, pageName)) {
+      return false;
+    }
+    var route = ALLOWED_PAGES[pageName];
+    if (updateHash !== false && window.location.hash !== "#/" + route) {
+      window.location.hash = "#/" + route;
+    }
+    if (activePage !== pageName) {
+      activePage = pageName;
+      toolFrame.src = pageName + "?redirect=false";
+    }
+    homeView.classList.add("hidden");
+    toolFrame.classList.remove("hidden");
+    document.body.classList.add("tool-open");
+    return true;
+  }
+
+  function syncFromHash() {
+    var route = (window.location.hash || "").replace(/^#\/?/, "");
+    if (route && Object.prototype.hasOwnProperty.call(ROUTE_TO_PAGE, route)) {
+      openPage(ROUTE_TO_PAGE[route], false);
+    } else {
+      showHome(false);
+    }
+  }
+
+  window.__metadataPushOpen = function (pageName) {
+    if (pageName === "index.html" || pageName === "" || pageName === "./") {
+      showHome(true);
+      return true;
+    }
+    return openPage(pageName, true);
+  };
+
+  window.__metadataPushGoHome = function () {
+    showHome(true);
+  };
+
+  document.addEventListener(
+    "click",
+    function (event) {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      var target = event.target;
+      if (!target || typeof target.closest !== "function") return;
+      var link = target.closest("a[href]");
+      if (!link) return;
+
+      var rawHref = link.getAttribute("href") || "";
+      var cleanName = rawHref.split("?")[0].split("#")[0].replace(/^\.\//, "");
+      if (Object.prototype.hasOwnProperty.call(ALLOWED_PAGES, cleanName)) {
+        event.preventDefault();
+        event.stopPropagation();
+        openPage(cleanName, true);
+      }
+    },
+    true
+  );
+
+  window.addEventListener("hashchange", syncFromHash);
+  syncFromHash();
+})();
+</script>
 </body>
 </html>

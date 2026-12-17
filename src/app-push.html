@@ -2,173 +2,58 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>App Push </title>
-<style>
-  :root {
-    --blue: #1976d2;
-    --green: #2e7d32;
-    --red: #c62828;
-    --grey: #9e9e9e;
-    --amber: #f9a825;
-    --bg: #f4f6f8;
-    --card-bg: #ffffff;
-    --border: #dfe3e7;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    background: var(--bg);
-    color: #23282c;
-    display: flex;
-    justify-content: center;
-    padding: 40px 16px;
-  }
-  header.top{
-    display:flex;
-    align-items:baseline;
-    justify-content:space-between;
-    gap:16px;
-    margin-bottom:24px;
-    flex-wrap:wrap;
-  }
-  header.top h1{font-size:20px;font-weight:700;margin:0;letter-spacing:-0.01em;}
-  header.top .subtitle{color:var(--ink-soft);font-size:13px;margin-top:2px;}
-  .card {
-    background: var(--card-bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 28px 32px;
-    width: 100%;
-    max-width: 560px;
-  }
-  h1 {
-    font-size: 18px;
-    margin: 0 0 20px;
-    font-weight: 600;
-  }
-  label {
-    display: block;
-    font-size: 12px;
-    font-weight: 600;
-    color: #5b6770;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    margin-bottom: 6px;
-  }
-  select {
-    width: 100%;
-    padding: 9px 10px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    font-size: 14px;
-    background: #fff;
-    margin-bottom: 18px;
-  }
-  button {
-    width: 100%;
-    padding: 10px;
-    border: none;
-    border-radius: 4px;
-    background: var(--blue);
-    color: #fff;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  button:disabled {
-    background: var(--grey);
-    cursor: not-allowed;
-  }
-  .fetch-status {
-    margin: 14px 0;
-    font-size: 13px;
-    color: #5b6770;
-    text-align: center;
-  }
-  .instances {
-    margin-top: 18px;
-    border-top: 1px solid var(--border);
-    padding-top: 14px;
-  }
-  .instance-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 0;
-    border-bottom: 1px solid #f0f2f4;
-  }
-  .instance-row:last-child { border-bottom: none; }
-  .status-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--grey);
-    flex-shrink: 0;
-  }
-  .status-dot.running { background: var(--amber); }
-  .status-dot.done { background: var(--green); }
-  .status-dot.error { background: var(--red); }
-  .instance-info {
-    flex: 1;
-    min-width: 0;
-  }
-  .instance-label {
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .instance-msg {
-    font-size: 12px;
-    color: #5b6770;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .log {
-    margin-top: 16px;
-    background: #1e1e1e;
-    color: #d4d4d4;
-    font-family: "SFMono-Regular", Consolas, Menlo, monospace;
-    font-size: 12px;
-    border-radius: 4px;
-    padding: 12px;
-    height: 140px;
-    overflow-y: auto;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-  .summary {
-    margin-top: 14px;
-    font-size: 13px;
-    text-align: center;
-    color: #5b6770;
-  }
-  .summary.ok { color: var(--green); font-weight: 600; }
-  .summary.partial { color: var(--amber); font-weight: 600; }
-  .summary.fail { color: var(--red); font-weight: 600; }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<base target="_self">
+<title>App Push</title>
+<link rel="stylesheet" href="assets/css/styles.css">
 </head>
 <body>
-  <div class="card">
-    <h1>App Push (GitHub → Instances) <a style="float:right;text-decoration:none" href="index.html">Back</a></h1>
+<header class="dhis-topbar">
+  <div class="dhis-topbar-inner">
+    <div class="dhis-brand">
+      <img class="dhis-brand-icon" src="assets/img/icon.png" alt="Metadata Push icon" width="28" height="28">
+      <nav class="dhis-breadcrumbs" aria-label="Breadcrumb">
+        <a href="index.html" target="_self">Metadata Push</a>
+        <span class="sep" aria-hidden="true">/</span>
+        <span class="current">App Push</span>
+      </nav>
+    </div>
+    <div class="dhis-topbar-actions">
+      <a class="btn sm" href="index.html" target="_self">Back to Tools</a>
+    </div>
+  </div>
+</header>
 
-    <label for="jobSelect">App</label>
-    <select id="jobSelect"></select>
+<main class="app">
+  <div class="page-intro">
+    <h1>App Push (GitHub → Instances)</h1>
+    <p class="subtitle">Download a packaged DHIS2 web application zip from GitHub and deploy it sequentially to every configured remote instance.</p>
+  </div>
 
-    <button id="pushBtn">Push to all instances</button>
+  <section class="card">
+    <div class="card-head">
+      <h2>Deploy Application</h2>
+    </div>
+
+    <label class="field-label" for="jobSelect">Application</label>
+    <select class="dhis-select" id="jobSelect"></select>
+
+    <div class="action-row">
+      <button class="primary" id="pushBtn">Push to all instances</button>
+    </div>
 
     <div class="fetch-status" id="fetchStatus"></div>
     <div class="instances" id="instances"></div>
-    <div class="log" id="log"></div>
+    <div class="log log-app" id="log"></div>
     <div class="summary" id="summary"></div>
-  </div>
+  </section>
+</main>
 
 <script>
 (function () {
   const API_BASE = '../../../api';
   const APP_NAMESPACE = 'appSyncGitHub';
   const APP_KEY = 'config';
-  // Reusable across app-push, metadata-push, datastore-push, visualization-push, etc.
   const INSTANCES_NAMESPACE = 'remoteInstances';
   const INSTANCES_KEY = 'config';
 
@@ -200,13 +85,27 @@
       const row = document.createElement('div');
       row.className = 'instance-row';
       row.id = `row-${inst.id}`;
-      row.innerHTML = `
-        <div class="status-dot" id="dot-${inst.id}"></div>
-        <div class="instance-info">
-          <div class="instance-label">${inst.label || inst.id}</div>
-          <div class="instance-msg" id="msg-${inst.id}">Pending</div>
-        </div>
-      `;
+
+      const dot = document.createElement('div');
+      dot.className = 'status-dot';
+      dot.id = `dot-${inst.id}`;
+
+      const info = document.createElement('div');
+      info.className = 'instance-info';
+
+      const label = document.createElement('div');
+      label.className = 'instance-label';
+      label.textContent = inst.label || inst.id;
+
+      const msg = document.createElement('div');
+      msg.className = 'instance-msg';
+      msg.id = `msg-${inst.id}`;
+      msg.textContent = 'Pending';
+
+      info.appendChild(label);
+      info.appendChild(msg);
+      row.appendChild(dot);
+      row.appendChild(info);
       instancesEl.appendChild(row);
     });
   }
@@ -284,7 +183,7 @@
 
   async function fetchZip(job) {
     if (!githubRouteId) throw new Error('No githubRouteId configured for GitHub fetch');
-    const routeUrl = `https://raw.githubusercontent.com/${job.routePath || ''}` ;//`${API_BASE}/routes/${githubRouteId}/run${job.routePath || ''}`;
+    const routeUrl = `https://raw.githubusercontent.com/${job.routePath || ''}`;
     log(`Fetching zip via route: ${routeUrl}`);
     const res = await fetch(routeUrl, { credentials: 'same-origin' });
     if (!res.ok) throw new Error(`GitHub route fetch failed (${res.status})`);
@@ -344,7 +243,6 @@
     let successCount = 0;
     let failCount = 0;
 
-    // Push one instance at a time, in order, so provincial logs are easy to follow.
     for (const inst of instances) {
       setInstanceStatus(inst.id, 'running', 'Pushing...');
       log(`[${inst.label || inst.id}] Pushing ${filename}...`);
@@ -376,5 +274,6 @@
   loadConfig();
 })();
 </script>
+<script src="assets/js/iframe-nav.js"></script>
 </body>
 </html>

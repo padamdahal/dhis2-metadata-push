@@ -3,209 +3,45 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<base target="_self">
 <title>Metadata Push</title>
-<style>
-  :root{
-    --ink:#12202e;
-    --ink-soft:#4c6272;
-    --line:#dbe3e8;
-    --paper:#f5f7f8;
-    --panel:#ffffff;
-    --accent:#1c5d7a;
-    --accent-soft:#e4eef2;
-    --ok:#1c7c4d;
-    --ok-bg:#e6f4ec;
-    --warn:#9a6b0a;
-    --warn-bg:#fbf1de;
-    --err:#a3341f;
-    --err-bg:#fceae6;
-    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-    --sans: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  }
-  *{box-sizing:border-box;}
-  body{
-    margin:0;
-    font-family:var(--sans);
-    background:var(--paper);
-    color:var(--ink);
-    line-height:1.5;
-  }
-  .app{
-    max-width:920px;
-    margin:0 auto;
-    padding:28px 20px 60px;
-  }
-  header.top{
-    display:flex;
-    align-items:baseline;
-    justify-content:space-between;
-    gap:16px;
-    margin-bottom:24px;
-    flex-wrap:wrap;
-  }
-  header.top h1{font-size:20px;font-weight:700;margin:0;letter-spacing:-0.01em;}
-  header.top .subtitle{color:var(--ink-soft);font-size:13px;margin-top:2px;}
-  .conn-badge{
-    display:inline-flex;align-items:center;gap:6px;
-    font-size:12px;font-weight:600;padding:5px 10px;border-radius:20px;
-    background:var(--accent-soft);color:var(--accent);white-space:nowrap;
-  }
-  .conn-badge .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);}
-
-  .card{
-    background:var(--panel);
-    border:1px solid var(--line);
-    border-radius:10px;
-    padding:20px 22px;
-    margin-bottom:18px;
-  }
-  .card h2{
-    font-size:13px;text-transform:uppercase;letter-spacing:.06em;
-    color:var(--ink-soft);margin:0 0 14px 0;font-weight:700;
-  }
-  .card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;}
-  .card-head h2{margin:0;}
-
-  .kv-grid{display:grid;grid-template-columns:170px 1fr;row-gap:10px;column-gap:14px;font-size:13.5px;}
-  .kv-grid dt{color:var(--ink-soft);}
-  .kv-grid dd{margin:0;font-family:var(--mono);word-break:break-all;}
-
-  .empty-note{
-    font-size:13px;color:var(--warn);background:var(--warn-bg);
-    border-radius:6px;padding:10px 12px;margin-bottom:14px;
-  }
-
-  button{
-    font-family:var(--sans);font-size:13.5px;font-weight:600;
-    border-radius:7px;border:1px solid var(--line);background:var(--panel);
-    color:var(--ink);padding:8px 14px;cursor:pointer;white-space:nowrap;
-  }
-  button:hover{border-color:var(--accent);color:var(--accent);}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
-  button.primary:hover{opacity:.92;color:#fff;}
-  button:disabled{opacity:.45;cursor:not-allowed;}
-  button.ghost{background:transparent;border-color:transparent;color:var(--ink-soft);}
-  button.ghost:hover{color:var(--accent);}
-
-  textarea{
-    width:100%;min-height:340px;font-family:var(--mono);font-size:12.5px;
-    border:1px solid var(--line);border-radius:8px;padding:12px;
-    background:#fbfcfd;color:var(--ink);resize:vertical;
-  }
-  .form-actions{display:flex;gap:8px;margin-top:10px;}
-  .form-error{color:var(--err);font-size:12.5px;margin-top:8px;}
-
-  select#jobSelect{
-    width:100%;
-    font-family:var(--sans);
-    font-size:14px;
-    font-weight:600;
-    padding:10px 12px;
-    border:1px solid var(--line);
-    border-radius:8px;
-    background:var(--panel);
-    color:var(--ink);
-    margin-bottom:14px;
-  }
-
-  .url-row{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);}
-  .url-row:first-of-type{border-top:none;padding-top:0;}
-  .url-row .label{
-    flex:0 0 90px;font-size:11.5px;font-weight:700;color:var(--ink-soft);
-    text-transform:uppercase;letter-spacing:.03em;padding-top:5px;
-  }
-  .url-row code{
-    flex:1;font-family:var(--mono);font-size:12.5px;background:#fbfcfd;
-    border:1px solid var(--line);border-radius:6px;padding:7px 10px;
-    word-break:break-all;display:block;
-  }
-
-  .action-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px;}
-  .toggle{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ink-soft);cursor:pointer;user-select:none;}
-  .toggle input{accent-color:var(--accent);width:14px;height:14px;}
-
-  .step-dots{display:flex;gap:5px;align-items:center;}
-  .step-dots .sd{width:10px;height:10px;border-radius:50%;background:var(--line);transition:background .2s ease;}
-  .step-dots .sd[data-status="running"]{background:var(--accent);animation:pulse 1.1s infinite;}
-  .step-dots .sd[data-status="done"]{background:var(--ok);}
-  .step-dots .sd[data-status="error"]{background:var(--err);}
-  @keyframes pulse{
-    0%{box-shadow:0 0 0 0 rgba(28,93,122,.35);}
-    70%{box-shadow:0 0 0 6px rgba(28,93,122,0);}
-    100%{box-shadow:0 0 0 0 rgba(28,93,122,0);}
-  }
-  .step-labels{display:flex;gap:16px;font-size:11px;color:var(--ink-soft);margin-top:6px;}
-
-  .job-status-pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--paper);color:var(--ink-soft);}
-  .job-status-pill.running{background:var(--accent-soft);color:var(--accent);}
-  .job-status-pill.done{background:var(--ok-bg);color:var(--ok);}
-  .job-status-pill.error{background:var(--err-bg);color:var(--err);}
-  .job-status-pill.warn{background:var(--warn-bg);color:var(--warn);}
-
-  .instance-rows{margin-top:14px;}
-  .instance-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);}
-  .instance-row:first-child{border-top:none;}
-  .instance-row .status-dot{width:10px;height:10px;border-radius:50%;background:var(--line);flex-shrink:0;}
-  .instance-row .status-dot.running{background:var(--accent);animation:pulse 1.1s infinite;}
-  .instance-row .status-dot.done{background:var(--ok);}
-  .instance-row .status-dot.error{background:var(--err);}
-  .instance-row .info{flex:1;min-width:0;}
-  .instance-row .label{font-size:13px;font-weight:600;color:var(--ink);}
-  .instance-row .msg{font-size:12px;color:var(--ink-soft);}
-
-  .log{
-    background:#0f1a22;color:#c9d6dd;border-radius:8px;padding:12px 14px;
-    font-family:var(--mono);font-size:12px;max-height:240px;overflow-y:auto;margin-top:16px;
-  }
-  .log .entry{padding:2px 0;white-space:pre-wrap;word-break:break-word;}
-  .log .t{color:#6b8494;margin-right:8px;}
-  .log .entry.success{color:#7bd6a4;}
-  .log .entry.error{color:#f2968a;}
-  .log .entry.warn{color:#e8c27a;}
-  .log:empty::before{content:"Select a job above and click Push to all instances.";color:#57707c;}
-
-  .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;}
-  .stat{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;text-align:center;}
-  .stat .n{font-size:19px;font-weight:700;}
-  .stat .l{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;}
-  details.err-details{margin-top:10px;}
-  details.err-details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--err);}
-  .err-item{font-size:12.5px;font-family:var(--mono);background:var(--err-bg);border-radius:6px;padding:8px 10px;margin-top:6px;word-break:break-word;}
-
-  .history-row{display:flex;align-items:center;gap:12px;font-size:13px;padding:9px 0;border-top:1px solid var(--line);}
-  .history-row:first-of-type{border-top:none;}
-  .history-row .when{color:var(--ink-soft);flex:0 0 150px;font-family:var(--mono);font-size:12px;}
-  .history-row .what{flex:1;}
-  .status-pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;}
-  .status-pill.ok{background:var(--ok-bg);color:var(--ok);}
-  .status-pill.err{background:var(--err-bg);color:var(--err);}
-  .status-pill.warn{background:var(--warn-bg);color:var(--warn);}
-  .hidden{display:none !important;}
-</style>
+<link rel="stylesheet" href="assets/css/styles.css">
 </head>
 <body>
-<div class="app">
-
-  <header class="top">
-    <div>
-      <h1>Metadata Push</h1>
-      <div class="subtitle">Pick a job, then push this instance's metadata out to every configured instance, one at a time.</div>
+<header class="dhis-topbar">
+  <div class="dhis-topbar-inner">
+    <div class="dhis-brand">
+      <img class="dhis-brand-icon" src="assets/img/icon.png" alt="Metadata Push icon" width="28" height="28">
+      <nav class="dhis-breadcrumbs" aria-label="Breadcrumb">
+        <a href="index.html" target="_self">Metadata Push</a>
+        <span class="sep" aria-hidden="true">/</span>
+        <span class="current">Metadata Sync</span>
+      </nav>
     </div>
-    <span class="conn-badge"><span id="backLink"><a style="text-decoration:none" href="index.html">Back</a></span></span>
-  </header>
+    <div class="dhis-topbar-actions">
+      <span id="backLink"><a class="btn sm" href="index.html" target="_self">Back to Tools</a></span>
+    </div>
+  </div>
+</header>
+
+<main class="app">
+  <div class="page-intro">
+    <h1>Metadata Push</h1>
+    <p class="subtitle">Pick a sync job, then push this instance's metadata out to every configured remote instance, one at a time.</p>
+  </div>
 
   <section class="card">
     <div class="card-head">
       <h2>Configuration</h2>
-      <div>
-        <button class="ghost" id="toggleConfigViewBtn">Show</button>
-        <button class="ghost" id="reloadConfigBtn">Reload</button>
-        <button id="editConfigBtn">Edit</button>
+      <div class="card-head-actions">
+        <button class="ghost sm" id="toggleConfigViewBtn">Show</button>
+        <button class="ghost sm" id="reloadConfigBtn">Reload</button>
+        <button class="sm" id="editConfigBtn">Edit</button>
       </div>
     </div>
     <div id="configView" class="hidden"></div>
     <div id="configEditForm" class="hidden">
-      <textarea id="configTextarea" spellcheck="false"></textarea>
+      <textarea id="configTextarea" spellcheck="false" aria-label="Metadata push configuration JSON"></textarea>
       <div class="form-error hidden" id="configFormError"></div>
       <div class="form-actions">
         <button class="primary" id="saveConfigBtn">Save configuration</button>
@@ -219,11 +55,14 @@
       <h2>Push</h2>
       <span class="job-status-pill" id="jobStatusPill">pending</span>
     </div>
-	<div style="font-size:11px;margin-bottom:10px;font-weight:700;">Sync Job</div>
-    <select id="jobSelect"></select>
 
-    <button class="ghost" id="toggleUrlsBtn" style="margin-top:10px;">Show URLs</button>
-    <div id="jobUrls" class="hidden">
+    <label class="field-label" for="jobSelect">Sync job</label>
+    <select class="dhis-select" id="jobSelect"></select>
+
+    <div class="url-toolbar">
+      <button class="ghost sm" id="toggleUrlsBtn">Show URLs</button>
+    </div>
+    <div id="jobUrls" class="url-panel hidden">
       <div class="url-row"><span class="label">Export (local)</span><code id="exportUrlDisplay">—</code></div>
     </div>
 
@@ -233,30 +72,29 @@
         <input type="checkbox" id="dryRunToggle">
         Dry run (validate only, don't commit)
       </label>
-      <span class="step-dots" id="stepDots">
-        <span class="sd" data-step="fetch"></span>
-        <span class="sd" data-step="exclude"></span>
-        <span class="sd" data-step="push"></span>
-      </span>
     </div>
-    <div class="step-labels">
-      <span>Fetch</span><span>Exclude</span><span>Push to all instances</span>
+
+    <div class="step-track">
+      <div class="step-dots" id="stepDots">
+        <span class="step-item"><span class="sd" data-step="fetch"></span>Fetch</span>
+        <span class="step-item"><span class="sd" data-step="exclude"></span>Exclude</span>
+        <span class="step-item"><span class="sd" data-step="push"></span>Push to all instances</span>
+      </div>
     </div>
 
     <div class="instance-rows" id="instanceRows"></div>
 
-    <div class="log" id="log"></div>
+    <div class="log log-metadata" id="log"></div>
     <div id="summaryBody"></div>
   </section>
 
   <section class="card">
     <h2>Recent runs</h2>
     <div id="historyBody">
-      <div class="empty-note" style="background:var(--paper);color:var(--ink-soft);">No pushes run yet this session.</div>
+      <div class="empty-note neutral">No pushes run yet this session.</div>
     </div>
   </section>
-
-</div>
+</main>
 
 <script>
 (function(){
@@ -270,9 +108,6 @@
   const DS_NAMESPACE = "metadataPush";
   const DS_KEY = "config";
 
-  // Instances are shared across all push tools (metadata-push, datastore-push,
-  // app-push, etc.) so the 8 provinces + master are defined in exactly one
-  // place instead of being duplicated per app.
   const SHARED_INSTANCES_NAMESPACE = "remoteInstances";
   const SHARED_INSTANCES_KEY = "config";
   const DEFAULT_INSTANCES = [
@@ -284,25 +119,14 @@
     }
   ];
 
-  // Datastore document at metadataPush/config. This app runs on the master
-  // instance. "jobs" is a flat list -- one object per object type or program,
-  // exported from THIS instance's own API. Target instances (each backed by
-  // a DHIS2 Route configured on master and pointing at that instance) come
-  // from the shared instances/config document, not from this doc; runUrlBase
-  // + "metadata" (plus params) is the push URL, and the same route is used
-  // to poll the async import task and fetch its summary, since those live
-  // on the target too.
   const DEFAULT_CONFIG = {
     local: {
-      // Export reads straight from this instance's own API -- no route
-      // needed, since master is the source of truth being pushed out.
       exportUrlBase: "../api"
     },
     polling: {
       intervalMs: 2000,
       timeoutMs: 300000
     },
-    // Applied to every job unless a job defines its own importParamOverrides.
     defaultImportParams: {
       async: "true",
       importReportMode: "FULL",
@@ -374,7 +198,6 @@
    * -------------------------------------------------------------------*/
 
   const el = {
-    //apiBaseLabel: document.getElementById("apiBaseLabel"),
     configView: document.getElementById("configView"),
     toggleConfigViewBtn: document.getElementById("toggleConfigViewBtn"),
     configEditForm: document.getElementById("configEditForm"),
@@ -397,8 +220,6 @@
     summaryBody: document.getElementById("summaryBody"),
     historyBody: document.getElementById("historyBody")
   };
-
-  //el.apiBaseLabel.textContent = "local API: " + LOCAL_API_BASE;
 
   /* ---------------------------------------------------------------------
    * Datastore helpers
@@ -509,7 +330,7 @@
         <dd>${escapeHtml(cfg.local.exportUrlBase)}</dd>
         <dt>Target instances</dt>
         <dd>${state.instances.map(i => escapeHtml(i.label) + (i.routeId ? "" : " (no route set)")).join(", ") || "(none configured)"}
-          <span style="color:var(--ink-soft);"> — from ${SHARED_INSTANCES_NAMESPACE}/${SHARED_INSTANCES_KEY}</span></dd>
+          <span class="muted-note"> — from ${SHARED_INSTANCES_NAMESPACE}/${SHARED_INSTANCES_KEY}</span></dd>
         <dt>Default import strategy</dt>
         <dd>${escapeHtml(cfg.defaultImportParams.importStrategy)} / atomic ${escapeHtml(cfg.defaultImportParams.atomicMode)} / merge ${escapeHtml(cfg.defaultImportParams.mergeMode)}</dd>
         <dt>Polling</dt>
@@ -601,7 +422,7 @@
   el.dryRunToggle.addEventListener("change", renderSelectedJob);
 
   /* ---------------------------------------------------------------------
-   * Per-instance progress rows (push target = every configured instance)
+   * Per-instance progress rows
    * -------------------------------------------------------------------*/
 
   function renderInstanceRows() {
@@ -683,9 +504,6 @@
     return url + (url.includes("?") ? "&" : "?") + qs;
   }
 
-  // Every push target is reached through its own DHIS2 Route defined on
-  // this (master) instance; runUrlBase + "{routeId}" gives the route's
-  // "run" base, which DHIS2 forwards to the target's own API.
   function runBase(instance) {
     if (!instance) return null;
     return (instance.runUrlBase || "").replace("{routeId}", instance.routeId || "");
@@ -704,9 +522,6 @@
     return withParams(`${base}/metadata`, params);
   }
 
-  // Async import tasks (notifier / summary) live on the TARGET, so polling
-  // them must also go back out through the same route, not through this
-  // instance's own local API.
   function resolveEndpoint(instance, path) {
     if (!path || !instance) return null;
     const base = runBase(instance);
@@ -829,8 +644,6 @@
             jobLog(jobId, `[${instanceLabel}] ${latest.message}`, (latest.level || "info").toLowerCase());
             lastMessage = latest.message;
           }
-          // The "completed" message isn't guaranteed to be the last element
-          // in the array -- scan all of them rather than assuming order.
           if (messages.some(m => m.completed)) return;
         }
       }
@@ -876,10 +689,6 @@
     return html;
   }
 
-  // Pushes already-fetched, already-excluded metadata to ONE instance:
-  // import -> (if async) poll -> fetch summary. Throws on failure; the
-  // caller (runJobAllInstances) is responsible for catching this so one
-  // instance's failure doesn't stop the others.
   async function pushJobToInstance(jobId, job, instance, cfg, dryRun, metadata) {
     const importUrl = resolveImportUrl(instance, job, dryRun);
     jobLog(jobId, `[${instance.label}] Pushing${dryRun ? " (dry run)" : ""}: ${importUrl}`);
@@ -948,9 +757,6 @@
 
     setJobStep(jobId, "push", "running");
 
-    // Push to each instance in turn. One instance failing (missing route,
-    // network error, import errors) does not stop the others -- each
-    // instance's outcome is tracked and logged independently.
     let totalCreated = 0, totalUpdated = 0, totalDeleted = 0, totalIgnored = 0;
     let instancesSucceeded = 0, instancesFailed = 0;
 
@@ -1061,5 +867,6 @@
 
 })();
 </script>
+<script src="assets/js/iframe-nav.js"></script>
 </body>
 </html>
